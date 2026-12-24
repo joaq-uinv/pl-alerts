@@ -1,32 +1,32 @@
-name: Alertas Premier League
+name: Premier League Alerts
 on:
   schedule:
     - cron: "23 */3 * * *"
   workflow_dispatch:
     inputs:
-      forzar:
-        description: Enviar aunque la fecha ya se haya avisado
+      force:
+        description: Send even if the gameweek was already notified
         type: boolean
         default: false
 permissions:
   contents: write
-concurrency: alertas
+concurrency: alerts
 jobs:
-  avisar:
+  notify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Avisar si terminó una fecha
-        run: python3 alertas.py ${{ inputs.forzar && '--forzar' || '' }}
+      - name: Notify if a gameweek has finished
+        run: python3 alerts.py ${{ inputs.force && '--force' || '' }}
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      - name: Guardar la última fecha avisada
+      - name: Save the last notified gameweek
         run: |
-          git add estado.json 2>/dev/null || exit 0
+          git add state.json 2>/dev/null || exit 0
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Registrar última fecha avisada"
+          git commit -m "Record last notified gameweek"
           git push

@@ -1,28 +1,27 @@
-# Alertas de la Premier League
+# Premier League Alerts
 
-Al terminar cada fecha, manda por Telegram el top 5 acumulado de la temporada:
-equipos más goleadores, equipos más goleados, goles, asistencias y G+A.
+At the end of each gameweek, sends the season-to-date top 5 via Telegram:
+teams with most goals scored, teams with most goals conceded, goals, assists and G+A.
 
-## Puesta en marcha
+## Setup
 
-1. En Telegram, hablale a **@BotFather**, mandá `/newbot` y guardá el token.
-2. Mandale cualquier mensaje a tu bot nuevo (si no, no puede escribirte).
-3. Abrí `https://api.telegram.org/bot<TOKEN>/getUpdates` y copiá el número de `"chat":{"id":...}`.
-4. Subí esta carpeta a un repositorio de GitHub (puede ser privado).
-5. En el repo: **Settings → Secrets and variables → Actions**, creá
-   `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID`. Nunca pongas el token en el código.
-6. En **Actions → Alertas Premier League → Run workflow**, hacé la primera ejecución.
+1. In Telegram, message **@BotFather**, send `/newbot` and save the token.
+2. Send any message to your new bot (otherwise it can't write to you).
+3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy the number in `"chat":{"id":...}`.
+4. In this repo, go to **Settings → Secrets and variables → Actions** and create
+   `TELEGRAM_TOKEN` and `TELEGRAM_CHAT_ID`. Never put the token in the code.
+5. In **Actions → Premier League Alerts → Run workflow**, trigger the first run.
 
-Después corre solo cada 3 horas y avisa una vez por fecha.
+After that it runs on its own every 3 hours and notifies once per gameweek.
 
-## Uso local
+## Local usage
 
-    python3 alertas.py --ver      # muestra el mensaje sin enviarlo
-    python3 alertas.py --forzar   # lo envía aunque ya se haya avisado
-    python3 -m pytest             # tests
+    python3 alerts.py --preview   # print the message without sending it
+    python3 alerts.py --force     # send it even if already notified
+    python3 -m pytest             # run the tests
 
-## A tener en cuenta
+## Good to know
 
-- La API de FPL no está documentada y algunas asistencias pueden diferir de las oficiales.
-- En repos públicos, GitHub pausa las tareas programadas tras 60 días sin actividad.
-  Al empezar una temporada, revisá en Actions que siga habilitada.
+- The FPL API is undocumented, and some assists may differ from the official ones.
+- In public repos, GitHub pauses scheduled workflows after 60 days without activity.
+  At the start of a season, check in Actions that it is still enabled.
