@@ -72,14 +72,37 @@ def _variance(points):
     return VARIANCE_BASE + VARIANCE_SLOPE * max(points, 0.0)
 
 
-def match_odds(mine, rival, points):
+def match_odds(mine, rival, points, hit=0, captain_multiplier=2):
     """Players on both sides with the same multiplier cancel out."""
     a, b = mine.multipliers(), rival.multipliers()
-    total_a = sum(m * points[p] for p, m in a.items())
+    a[mine.captain] = captain_multiplier
+    total_a = sum(m * points[p] for p, m in a.items()) - hit
     total_b = sum(m * points[p] for p, m in b.items())
     variance = RIVAL_VARIANCE + sum((a.get(p, 0) - b.get(p, 0)) ** 2 * _variance(points[p])
                                     for p in a.keys() | b.keys())
     return _odds(total_a - total_b, variance, total_a, total_b)
+
+
+def top_lineup(squad, position, points):
+    """Lineup with the most projected points, fast.
+
+    A squad holds exactly the maximum of each position, so filling the minimums and then
+    taking the best of the rest is always valid and optimal.
+    """
+    ranked = sorted(squad, key=lambda p: (-points[p], p))
+    need = {n: low for n, (low, _) in LIMITS.items()}
+    starters, rest = [], []
+    for p in ranked:
+        if need[position[p]]:
+            need[position[p]] -= 1
+            starters.append(p)
+        elif position[p] != 1:
+            rest.append(p)
+    starters += rest[:4]
+    captain, vice = sorted(starters, key=lambda p: (-points[p], p))[:2]
+    chosen = set(starters)
+    bench = sorted((p for p in ranked if p not in chosen), key=lambda p: position[p] != 1)
+    return Lineup(starters, bench, captain, vice)
 
 
 def best_lineup(squad, position, points, rival=None):

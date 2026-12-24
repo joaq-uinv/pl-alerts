@@ -1,4 +1,4 @@
-"""Lineup advice for the next H2H match, sent by Telegram before each deadline.
+"""Lineup, transfer and chip advice for the next H2H match, sent by Telegram before each deadline.
 
 Usage: python advisor.py [--preview] [--force]
 Notices go out about 48 h and 24 h before the deadline, plus a last one about
@@ -7,18 +7,22 @@ Notices go out about 48 h and 24 h before the deadline, plus a last one about
 import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import chips as ch
 import lineup as lu
+import market as mk
+import planner
 from clients import GameUpdating, fetch, send
 from projections import project
 
 ROOT = Path(__file__).parent
 CONFIG = ROOT / "config.json"
+PREFERENCES = ROOT / "preferences.json"
 STATE = ROOT / "advisor_state.json"
 
 # Hours before the deadline. The last one is 4 so that an hourly job lands at 3 to 4.
@@ -39,6 +43,15 @@ class Advice:
     rival_last: lu.Lineup | None       # what the rival really played last gameweek
     rival_estimate: lu.Lineup | None
     odds: lu.Odds | None
+    plan: planner.Plan | None = None
+    plan_lineup: lu.Lineup | None = None      # best lineup once the transfers are made
+    plan_odds: lu.Odds | None = None
+    horizon_gain: float = 0.0
+    free: int = 1
+    market: planner.Market | None = None
+    outlook: dict = field(default_factory=dict)   # player -> points over the horizon
+    chips: list = field(default_factory=list)
+    unknown: list = field(default_factory=list)   # preferences that match nobody
 
 
 def due_slot(hours_left, last_sent):
@@ -68,35 +81,127 @@ def deadline_of(event):
     return datetime.fromisoformat(event["deadline_time"].replace("Z", "+00:00"))
 
 
-def advise(bootstrap, event, config):
+def later_availability(player, projection):
+    """After the next gameweek, doubts and suspensions are assumed to clear up."""
+    return 0.0 if projection.availability == 0 and player["status"] != "s" else 1.0
+
+
+def read_preferences(preferences, bootstrap):
+    """Player ids for each preference, plus the entries that match nobody.
+
+    Players are written as "Name" or "Name (CLUB)"; clubs by short or full name.
+    """
+    clubs = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
+    unknown = []
+
+    def players(key):
+        found = set()
+        for entry in preferences.get(key, []):
+            ids = {p["id"] for p in bootstrap["elements"] if entry.casefold() in
+                   (p["web_name"].casefold(),
+                    f"{p['web_name']} ({clubs[p['team']]})".casefold())}
+            if not ids:
+                unknown.append(entry)
+            found |= ids
+        return found
+
+    avoided = set()
+    for entry in preferences.get("avoid_clubs", []):
+        ids = {t["id"] for t in bootstrap["teams"]
+               if entry.casefold() in (t["name"].casefold(), t["short_name"].casefold())}
+        if not ids:
+            unknown.append(entry)
+        avoided |= ids
+    never_buy = players("never_buy") | {p["id"] for p in bootstrap["elements"]
+                                        if p["team"] in avoided}
+    return players("never_sell"), never_buy, unknown
+
+
+def advise(bootstrap, event, config, preferences):
     gameweek, me = event["id"], config["manager_id"]
     if gameweek == 1:
         raise SystemExit("No squads are public before gameweek 1.")
-    fixtures = fetch("fixtures/")
-    weeks = range(1, gameweek)
+    players = {p["id"]: p for p in bootstrap["elements"]}
+    position = {p: x["element_type"] for p, x in players.items()}
+    ahead = range(gameweek, min(gameweek + ch.HORIZON, bootstrap["events"][-1]["id"] + 1))
+
     with ThreadPoolExecutor(6) as pool:
-        lives = dict(zip(weeks, pool.map(lambda n: fetch(f"event/{n}/live/"), weeks)))
+        fixtures = pool.submit(fetch, "fixtures/")
+        history = pool.submit(fetch, f"entry/{me}/history/")
+        transfers = pool.submit(fetch, f"entry/{me}/transfers/")
+        past = range(1, gameweek)
+        lives = dict(zip(past, pool.map(lambda n: fetch(f"event/{n}/live/"), past)))
+        league = config["league_id"]
+        matches = pool.map(lambda n: fetch(
+            f"leagues-h2h-matches/league/{league}/?event={n}&entry={me}")["results"], ahead)
+        rivals = {n: find_rival(m, me) for n, m in zip(ahead, matches)}
+    fixtures, history, transfers = fixtures.result(), history.result(), transfers.result()
+
     projections = project(bootstrap, fixtures, lives, gameweek)
-    position = {p["id"]: p["element_type"] for p in bootstrap["elements"]}
-    points = {p: x.points for p, x in projections.items()}
     available = {p: x.availability >= PLAYABLE for p, x in projections.items()}
+    points = {gameweek: {p: x.points for p, x in projections.items()}}
+    for n in ahead[1:]:
+        points[n] = {p: x.points * later_availability(players[p], projections[p])
+                     for p, x in project(bootstrap, fixtures, lives, n, False).items()}
 
-    def picks_of(manager):
-        return lambda n: fetch(f"entry/{manager}/event/{n}/picks/")
+    cache = {}
 
-    my_last = lu.from_picks(lu.permanent_picks(picks_of(me), gameweek))
-    matches = fetch(f"leagues-h2h-matches/league/{config['league_id']}/?event={gameweek}&entry={me}")
-    rival = find_rival(matches["results"], me)
-    rival_last = estimate = odds = None
-    if rival:
-        rival_last = lu.from_picks(picks_of(rival[0])(gameweek - 1)["picks"])
-        kept = lu.from_picks(lu.permanent_picks(picks_of(rival[0]), gameweek))
-        estimate = lu.estimate_rival(kept, position, points, available)
-    mine = lu.best_lineup(my_last.starters + my_last.bench, position, points, estimate)
-    if estimate:
-        odds = lu.match_odds(mine, estimate, points)
-    advice = Advice(gameweek, deadline_of(event), mine, my_last,
-                    rival[1] if rival else None, rival_last, estimate, odds)
+    def picks(manager, n):
+        if (manager, n) not in cache:
+            cache[manager, n] = fetch(f"entry/{manager}/event/{n}/picks/")
+        return cache[manager, n]
+
+    def kept(manager):
+        return lu.from_picks(lu.permanent_picks(lambda n: picks(manager, n), gameweek))
+
+    weeks = []
+    for n in ahead:
+        rival = rivals[n]
+        can_play = available if n == gameweek else {
+            p: later_availability(players[p], projections[p]) > 0 for p in players}
+        weeks.append(planner.Week(
+            n, points[n],
+            lu.estimate_rival(kept(rival[0]), position, points[n], can_play) if rival else None,
+            rival[1] if rival else None))
+
+    my_last, now = kept(me), points[gameweek]
+    squad = my_last.starters + my_last.bench
+    estimate, rival = weeks[0].rival, rivals[gameweek]
+    mine = lu.best_lineup(squad, position, now, estimate)
+    advice = Advice(
+        gameweek, deadline_of(event), mine, my_last, rival[1] if rival else None,
+        lu.from_picks(picks(rival[0], gameweek - 1)["picks"]) if rival else None,
+        estimate, lu.match_odds(mine, estimate, now) if rival else None)
+
+    used = {c["event"]: c["name"] for c in history["chips"]}
+    never_sell, never_buy, advice.unknown = read_preferences(preferences, bootstrap)
+    paid = mk.purchase_prices(squad, players, transfers, used)
+    price = {p: x["now_cost"] for p, x in players.items()}
+    advice.market = market = planner.Market(
+        position, {p: x["team"] for p, x in players.items()}, price,
+        {p: mk.selling_price(paid[p], price[p]) for p in squad},
+        picks(me, gameweek - 1)["entry_history"]["bank"],
+        {p for p, x in projections.items() if available[p]
+         and x.minutes >= planner.MIN_MINUTES and p not in never_buy},
+        set(squad) - never_sell)
+    advice.free = mk.free_transfers(history["current"], used)
+    advice.outlook = {p: sum(w.points[p] for w in weeks) for p in players}
+    advice.plan, nothing = planner.best_transfers(squad, weeks, market, advice.free)
+    advice.horizon_gain = advice.plan.points - nothing.points
+    if advice.plan.moves:
+        advice.plan_lineup = lu.best_lineup(planner.apply(squad, advice.plan.moves), position,
+                                            now, estimate)
+        if rival:
+            advice.plan_odds = lu.match_odds(advice.plan_lineup, estimate, now,
+                                             mk.HIT_COST * advice.plan.hits)
+
+    left = ch.chips_left(bootstrap["chips"], history["chips"], gameweek)
+    if "3xc" in left:
+        advice.chips.append(ch.advise_triple_captain(squad, weeks, position, left["3xc"]))
+    if "wildcard" in left:
+        taken = advice.chips[0].play_in if advice.chips else None
+        advice.chips.append(ch.advise_wildcard(squad, weeks, market, advice.plan,
+                                               left["wildcard"], taken))
     return advice, projections
 
 
@@ -105,7 +210,11 @@ def snapshot(advice, projections):
     watched = set(advice.mine.starters + advice.mine.bench)
     if advice.rival_estimate:
         watched |= set(advice.rival_estimate.starters)
+    moves = advice.plan.moves if advice.plan else ()
+    watched |= {into for _, into in moves}
     return {"starters": sorted(advice.mine.starters), "captain": advice.mine.captain,
+            "transfers": sorted(map(list, moves)),
+            "chips": [[c.chip, c.play_in] for c in advice.chips],
             "doubts": {str(p): projections[p].availability for p in sorted(watched)
                        if projections[p].availability < 1}}
 
@@ -129,6 +238,59 @@ def why(new, old, projections):
     if a.xgi90 - b.xgi90 >= 0.05:
         return "genera más peligro de gol"
     return "mejor pronóstico general"
+
+
+def million(tenths):
+    return number(tenths / 10) + " M"
+
+
+def transfer_block(advice, name, detail, grouped):
+    plan, market = advice.plan, advice.market
+    gratis = "1 gratis" if advice.free == 1 else f"{advice.free} gratis"
+    rows = [f"🔁 <b>Transferencias ({gratis}, {million(market.bank)} en el banco)</b>"]
+    if not plan.moves:
+        saved = "" if advice.free >= mk.MAX_FREE_TRANSFERS else " Guardá la transferencia."
+        return rows + ["Ninguna mejora lo suficiente a tu equipo." + saved]
+    for out, into in plan.moves:
+        rows.append(f"Sale {name(out)} ({million(market.selling[out])}), "
+                    f"entra <b>{name(into)}</b> ({million(market.price[into])})")
+        rows.append(f"   {detail(into)} · en {ch.HORIZON} fechas: "
+                    f"{number(advice.outlook[into])} contra {number(advice.outlook[out])}")
+    if plan.hits:
+        rows.append(f"Incluye un hit de −{mk.HIT_COST * plan.hits}, ya descontado.")
+    if advice.plan_odds:
+        rows.append(f"Ganar esta fecha: {advice.odds.win:.0%} → {advice.plan_odds.win:.0%}")
+    rows.append(f"Mejora esperada en {ch.HORIZON} fechas: {number(advice.horizon_gain)} pts")
+    rows.append(f"Quedan {million(market.cash_after(plan.moves))} en el banco")
+    rows.append("<b>Titulares con el cambio</b>")
+    return rows + grouped(advice.plan_lineup)
+
+
+def chip_block(advice, name):
+    rows = ["🃏 <b>Chips</b>"]
+    for c in advice.chips:
+        if c.chip == "3xc":
+            what = f"{name(c.captain)}, +{number(c.gain)} pts"
+            if c.rival_name:
+                what += f" y +{c.odds_gain * 100:.0f} puntos de probabilidad"
+            if c.play_in == advice.gameweek:
+                text = f"usalo <b>esta fecha</b> con {what}"
+            elif c.play_in:
+                text = f"esperá a la <b>fecha {c.play_in}</b> ({what})"
+            else:
+                text = "guardalo"
+            label = "Triple Captain"
+        else:
+            gain = f"{c.gain:+.0f} pts en {ch.HORIZON} fechas sobre las transferencias normales"
+            if c.play_in == advice.gameweek:
+                text = f"conviene <b>esta fecha</b>: unos {gain}. Reemplaza al cambio de arriba"
+            elif c.play_in:
+                text = f"conviene en la <b>fecha {c.play_in}</b>: unos {gain}"
+            else:
+                text = f"guardalo ({gain})"
+            label = "Wildcard"
+        rows.append(f"{label}: {text}. Vence en la fecha {c.expires}.")
+    return rows
 
 
 def build_message(advice, projections, bootstrap, zone, headline=None):
@@ -197,6 +359,11 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
         reasons.append("Los titulares son los mismos que la fecha pasada.")
     blocks.append(["💡 <b>Por qué</b>", *reasons])
 
+    if advice.plan:
+        blocks.append(transfer_block(advice, name, detail, grouped))
+    if advice.chips:
+        blocks.append(chip_block(advice, name))
+
     if advice.rival_estimate:
         real, guess = advice.rival_last, advice.rival_estimate
         blocks.append([f"🔴 <b>Rival en la fecha {advice.gameweek - 1} "
@@ -221,6 +388,9 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
                                             for p in only_him[:4])]
         blocks.append(rows)
 
+    if advice.unknown:
+        blocks.append(["⚠️ No encontré en preferences.json: "
+                       + escape(", ".join(advice.unknown), quote=False)])
     blocks.append([f"ℹ️ Usa tu plantel de la fecha {advice.gameweek - 1}: "
                    "no ve transferencias que ya hayas hecho para esta."])
     return "\n\n".join("\n".join(b) for b in blocks)
@@ -248,7 +418,8 @@ def main(argv=None, now=None):
         return
 
     config = json.loads(CONFIG.read_text())
-    advice, projections = advise(bootstrap, event, config)
+    preferences = json.loads(PREFERENCES.read_text())
+    advice, projections = advise(bootstrap, event, config, preferences)
     current = snapshot(advice, projections)
     final = slot == FINAL_SLOT and "snapshot" in state
     unchanged = final and state["snapshot"] == current

@@ -38,8 +38,22 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
 - Choosing by win odds instead of points made almost no difference (53.5% against 53.2%).
 - Limits: only 11 gameweeks, no past injury news, and FDR as rated today.
 
+**Transfers and chips**
+- Transfers maximize win odds over five gameweeks against the scheduled rivals, weighted
+  1, 0.8, 0.65, 0.5 and 0.4. At most three per gameweek and one hit.
+- A hit is only suggested if it raises this gameweek's win odds after the four points.
+- Free transfers and selling prices are rebuilt from public history. The free transfer count
+  reproduced all 141 hit costs checked in the league.
+- Triple Captain goes to the gameweek where it adds the most win odds before it expires.
+- The Wildcard notice sizes the gain of a rebuilt squad; it does not propose the squad.
+
+**Transfer backtest, 67 squads starting in gameweeks 6-12, five gameweeks each**
+- One advised transfer: +8.8 real points, against +3.2 when buying on recent form.
+- Two: +16.1. Wildcard: +49.9.
+- Limits: the comparison is with leaving the squad untouched, the cases overlap, past injury
+  news is missing, and hits, win-odds weighting and chip timing were not tested.
+
 **Stages**
 1. Lineup, captain, bench and rival (done).
-2. Triple Captain timing, Wildcard notice, and transfers over 5 gameweeks with at most one hit
-   and an editable preferences file.
+2. Triple Captain timing, Wildcard notice, transfers and preferences (done).
 3. Form for pending transfers, and a review of the advice after each gameweek.

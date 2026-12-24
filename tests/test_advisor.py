@@ -46,6 +46,7 @@ def world(monkeypatch, tmp_path):
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"timezone": "America/Argentina/Buenos_Aires"}))
     monkeypatch.setattr(advisor, "CONFIG", config)
+    monkeypatch.setattr(advisor, "PREFERENCES", config)
     monkeypatch.setattr(advisor, "STATE", tmp_path / "state.json")
     monkeypatch.setattr(advisor, "fetch", lambda _: bootstrap)
     monkeypatch.setattr(advisor, "advise", advise)
@@ -94,3 +95,21 @@ def test_preview_neither_sends_nor_saves(world, capsys):
     run(100, "--preview")
     assert world[0] == [] and not advisor.STATE.exists()
     assert "Fecha 17" in capsys.readouterr().out
+
+
+def test_preferences_match_names_and_report_typos():
+    bootstrap = {"teams": [{"id": 1, "name": "Arsenal", "short_name": "ARS"},
+                           {"id": 2, "name": "Chelsea", "short_name": "CHE"}],
+                 "elements": [{"id": 10, "web_name": "Silva", "team": 1},
+                              {"id": 11, "web_name": "Silva", "team": 2}]}
+    never_sell, never_buy, unknown = advisor.read_preferences(
+        {"never_sell": ["silva (che)"], "never_buy": ["Nobody"], "avoid_clubs": ["Arsenal"]},
+        bootstrap)
+    assert (never_sell, never_buy, unknown) == ({11}, {10}, ["Nobody"])
+
+
+def test_suspension_clears_but_long_injury_does_not():
+    out = Projection(availability=0.0)
+    assert advisor.later_availability({"status": "s"}, out) == 1
+    assert advisor.later_availability({"status": "i"}, out) == 0
+    assert advisor.later_availability({"status": "d"}, Projection(availability=0.5)) == 1
