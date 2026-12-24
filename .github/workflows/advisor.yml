@@ -23,10 +23,4 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       - name: Save the last notice sent
-        run: |
-          git add advisor_state.json 2>/dev/null || exit 0
-          git diff --cached --quiet && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Record last advisor notice"
-          git push
+        run: bash .github/scripts/save.sh "Record last advisor notice" advisor_state.json advice_log.json

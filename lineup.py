@@ -3,6 +3,7 @@ import math
 from dataclasses import dataclass
 from itertools import combinations
 
+HIT_COST = 4
 LIMITS = {1: (1, 1), 2: (3, 5), 3: (2, 5), 4: (1, 3)}
 
 # Variance of a player's gameweek score as a function of the projection,
@@ -48,6 +49,25 @@ def from_picks(picks):
     vice = next(p["element"] for p in ordered if p["is_vice_captain"])
     ids = [p["element"] for p in ordered]
     return Lineup(ids[:11], ids[11:], captain, vice)
+
+
+def score(line, position, stats, captain_multiplier=2, bench_boost=False):
+    """Real points of a lineup, with automatic substitutions and vice-captain."""
+    played = {p for p in line.starters + line.bench if stats[p]["minutes"] > 0}
+    starters, bench = list(line.starters), [p for p in line.bench if p in played]
+    if bench_boost:
+        starters += line.bench
+    else:
+        for out in [p for p in starters if p not in played]:
+            for sub in bench:
+                trial = [sub if p == out else p for p in starters]
+                if is_valid(trial, position):
+                    starters = trial
+                    bench.remove(sub)
+                    break
+    captain = line.captain if line.captain in played else line.vice
+    return sum(stats[p]["total_points"] * (captain_multiplier if p == captain else 1)
+               for p in starters)
 
 
 def permanent_picks(get_picks, gameweek):

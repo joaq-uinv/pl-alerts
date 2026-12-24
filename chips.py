@@ -29,7 +29,10 @@ def chips_left(all_chips, used, gameweek):
 
 
 def advise_triple_captain(squad, weeks, position, expires):
+    """None if there is no gameweek left to play it."""
     options = planner.triple_captain(squad, [w for w in weeks if w.gameweek <= expires], position)
+    if not options:
+        return None
     week, captain, odds_gain, points = max(options, key=lambda o: (o[2], o[3]))
     hurry = expires <= weeks[-1].gameweek
     worth_it = hurry or points >= TRIPLE_MIN_POINTS

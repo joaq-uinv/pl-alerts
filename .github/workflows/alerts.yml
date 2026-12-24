@@ -15,18 +15,15 @@ jobs:
   notify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       - uses: actions/checkout@v4
       - name: Notify if a gameweek has finished
         run: python3 alerts.py ${{ inputs.force && '--force' || '' }}
-        env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Review last gameweek's advice
+        run: python3 review.py
       - name: Save the last notified gameweek
-        run: |
-          git add state.json 2>/dev/null || exit 0
-          git diff --cached --quiet && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Record last notified gameweek"
-          git push
+        if: always()
+        run: bash .github/scripts/save.sh "Record last notified gameweek" state.json advice_log.json

@@ -81,6 +81,23 @@ def test_downgrade_can_pay_for_an_upgrade():
     assert {into for _, into in plan.moves} == {30, 16}
 
 
+def test_one_weak_player_does_not_crowd_out_the_others():
+    weeks = make_weeks({15: -4.0, 25: 1.0})
+    singles = [(out, into) for out in SQUAD for into in range(16, 31)
+               if POSITION[out] == POSITION[into]] + [(15, p) for p in range(16, 31)]
+    prices = {p: 50 for p in POSITION}
+    kept = planner._shortlist(singles, weeks, prices, prices)
+    assert {out for out, _ in kept} == set(SQUAD)
+    assert sum(out == 15 for out, _ in kept) == planner.PER_PLAYER
+    assert (10, 25) in kept
+
+
+def test_transfers_already_made_leave_no_room_for_another_hit():
+    weeks = make_weeks({30: 9, 27: 9})
+    plan, nothing = planner.best_transfers(SQUAD, weeks, make_market(), 0, spent_hits=1)
+    assert plan.moves == () and nothing.hits == 1
+
+
 def test_hit_only_when_it_raises_this_weeks_odds():
     market = make_market()
     small = planner.best_transfers(SQUAD, make_weeks({30: 3, 27: 3}), market, 1)[0]

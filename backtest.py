@@ -17,21 +17,6 @@ import lineup as lu
 from projections import match_history, project
 
 
-def score(line, position, stats):
-    """Real points of a lineup, with automatic substitutions and vice-captain."""
-    played = {p for p in line.starters + line.bench if stats[p]["minutes"] > 0}
-    starters, bench = list(line.starters), [p for p in line.bench if p in played]
-    for out in [p for p in starters if p not in played]:
-        for sub in bench:
-            trial = [sub if p == out else p for p in starters]
-            if lu.is_valid(trial, position):
-                starters = trial
-                bench.remove(sub)
-                break
-    captain = line.captain if line.captain in played else line.vice
-    return sum(stats[p]["total_points"] * (2 if p == captain else 1) for p in starters)
-
-
 def form(history, window=4):
     """Average points over recent gameweeks: what FPL's own ep_next amounts to."""
     result = defaultdict(float)
@@ -71,7 +56,7 @@ def main(data, first=6, last=16):
             actual = lu.from_picks(picks[manager][gw]["picks"])
             by_model = lu.best_lineup(squad, position, points)
             by_form = lu.best_lineup(squad, position, {p: baseline[p] for p in squad})
-            results = [score(x, position, stats) for x in (by_model, by_form, actual)]
+            results = [lu.score(x, position, stats) for x in (by_model, by_form, actual)]
             for name, value in zip(("model", "form", "manager"), results):
                 sums[name].append(value)
             week.append(results[0] - results[1])
@@ -81,7 +66,7 @@ def main(data, first=6, last=16):
                 guess = lu.estimate_rival(lu.from_picks(lu.permanent_picks(picks[other].get, gw)),
                                           position, points, everyone)
                 odds = lu.match_odds(actual, guess, points)
-                diff = results[2] - score(lu.from_picks(picks[other][gw]["picks"]),
+                diff = results[2] - lu.score(lu.from_picks(picks[other][gw]["picks"]),
                                           position, stats)
                 outcome = 1.0 if diff > 0 else 0.5 if diff == 0 else 0.0
                 briers.append((odds.win + odds.draw / 2 - outcome) ** 2)

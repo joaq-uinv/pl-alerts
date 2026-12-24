@@ -25,7 +25,7 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
 **Purpose:** raise the user's chance of winning each H2H match and, over the season, the league.
 
 **Decisions**
-- Public data only: no FPL login or session is stored. Pending transfers are therefore unseen.
+- Public data only: no FPL login or session is stored. Pending transfers are recorded by hand.
 - Player points come from a transparent formula: expected minutes, xG, xA, clean sheets, bonus,
   saves and defensive points, adjusted by FDR, venue and availability.
 - The formula is only used because it beat recent form in `backtest.py`.
@@ -49,11 +49,17 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
 
 **Transfer backtest, 67 squads starting in gameweeks 6-12, five gameweeks each**
 - One advised transfer: +8.8 real points, against +3.2 when buying on recent form.
-- Two: +16.1. Wildcard: +49.9.
+- Two: +15.4. Wildcard: +49.6.
 - Limits: the comparison is with leaving the squad untouched, the cases overlap, past injury
   news is missing, and hits, win-odds weighting and chip timing were not tested.
+
+**Pending transfers and review**
+- `pending.json` holds what the user recorded for one deadline; impossible entries are rejected.
+- The last advice before each deadline is kept in `advice_log.json`.
+- The review separates the lineup choice from the full advice (transfers, hits, Triple Captain).
+  The scoring reproduced 160 of 160 official gameweek scores.
 
 **Stages**
 1. Lineup, captain, bench and rival (done).
 2. Triple Captain timing, Wildcard notice, transfers and preferences (done).
-3. Form for pending transfers, and a review of the advice after each gameweek.
+3. Form for pending transfers, and a review of the advice after each gameweek (done).

@@ -11,7 +11,7 @@ MAX_TRANSFERS = 3
 MAX_HITS = 1
 MIN_GAIN = 0.05            # weighted win odds a transfer must add: 1 to 3 projected points
 CANDIDATES = 35            # per position
-SHORTLIST = 40
+PER_PLAYER = 5             # replacements kept per player sold when combining moves
 MIN_MINUTES = 45
 BENCH_WEIGHT = 0.1
 
@@ -87,6 +87,22 @@ def _single_moves(squad, weeks, market):
             for into in best[market.position[out]]]
 
 
+def _shortlist(singles, weeks, selling, price):
+    """The best replacements for every player, plus the best ones that free up money.
+
+    Keeping a few per player sold stops one weak player from filling the whole list.
+    """
+    by_out = {}
+    for m in sorted(singles, key=lambda m: (-_horizon(m[1], weeks), m[1])):
+        by_out.setdefault(m[0], []).append(m)
+    chosen = []
+    for out, moves in by_out.items():
+        chosen += moves[:PER_PLAYER]
+        chosen += [m for m in moves if price[m[1]] < selling[out]][:2]
+        chosen += [m for m in moves if price[m[1]] <= selling[out] - 10][:1]
+    return list(dict.fromkeys(chosen))
+
+
 def _legal(squad, moves, market):
     if len({o for o, _ in moves}) < len(moves) or len({i for _, i in moves}) < len(moves):
         return False
@@ -94,19 +110,18 @@ def _legal(squad, moves, market):
             and max(Counter(market.club[p] for p in apply(squad, moves)).values()) <= 3)
 
 
-def best_transfers(squad, weeks, market, free):
-    """The best plan, which may be making no transfer, and the plan of doing nothing."""
-    nothing = evaluate(squad, (), weeks, market)
+def best_transfers(squad, weeks, market, free, spent_hits=0):
+    """The best plan, which may be making no transfer, and the plan of doing nothing.
+
+    `spent_hits` were already taken for this gameweek and count in every plan.
+    """
+    nothing = evaluate(squad, (), weeks, market, spent_hits)
     singles = _single_moves(squad, weeks, market)
-    gain = {m: _horizon(m[1], weeks) - _horizon(m[0], weeks) for m in singles}
-    by_gain = sorted(singles, key=lambda m: -gain[m])
     # Moves that free up money can pay for an upgrade elsewhere.
-    saving = sorted((m for m in singles if market.selling[m[0]] > market.price[m[1]]),
-                    key=lambda m: -gain[m] - 0.05 * (market.selling[m[0]] - market.price[m[1]]))
-    shortlist = list(dict.fromkeys(by_gain[:SHORTLIST] + saving[:SHORTLIST // 2]))
+    shortlist = _shortlist(singles, weeks, market.selling, market.price)
 
     levels = [[(m,) for m in singles], list(combinations(shortlist, 2))]
-    plans, limit = [], min(free + MAX_HITS, MAX_TRANSFERS)
+    plans, limit = [], min(free + max(0, MAX_HITS - spent_hits), MAX_TRANSFERS)
     for count in range(1, limit + 1):
         if count == 3:
             pairs = sorted((p for p in plans if len(p.moves) == 2), key=lambda p: -p.value)[:20]
@@ -114,7 +129,7 @@ def best_transfers(squad, weeks, market, free):
                      if m not in p.moves}
         else:
             level = levels[count - 1]
-        hits = max(0, count - free)
+        hits = spent_hits + max(0, count - free)
         plans += [evaluate(squad, moves, weeks, market, hits) for moves in level
                   if _legal(squad, moves, market)]
 
@@ -123,8 +138,8 @@ def best_transfers(squad, weeks, market, free):
         used = len(plan.moves) - (1 if free >= 5 and plan.moves else 0)
         return plan.value - MIN_GAIN * used
 
-    without_hit = max([nothing, *(p for p in plans if not p.hits)], key=net)
-    with_hit = [p for p in plans if p.hits and p.win_now > without_hit.win_now
+    without_hit = max([nothing, *(p for p in plans if p.hits == spent_hits)], key=net)
+    with_hit = [p for p in plans if p.hits > spent_hits and p.win_now > without_hit.win_now
                 and net(p) > net(without_hit)]
     return max(with_hit, key=net, default=without_hit), nothing
 
@@ -151,11 +166,7 @@ def rebuild(squad, weeks, market, rounds=12):
         here = Market(market.position, market.club, market.price, money, bank,
                       market.buyable, market.sellable | (set(current) - set(squad)))
         singles = _single_moves(current, weeks, here)
-        gain = {m: _horizon(m[1], weeks) - _horizon(m[0], weeks) for m in singles}
-        top = sorted(singles, key=lambda m: -gain[m])[:SHORTLIST]
-        saving = sorted((m for m in singles if money[m[0]] > market.price[m[1]]),
-                        key=lambda m: -gain[m] - 0.05 * (money[m[0]] - market.price[m[1]]))
-        short = list(dict.fromkeys(top + saving[:SHORTLIST // 2]))
+        short = _shortlist(singles, weeks, money, market.price)
         options = [(m,) for m in short] + list(combinations(short, 2))
         best, best_score = None, score + 0.05
         for moves in options:

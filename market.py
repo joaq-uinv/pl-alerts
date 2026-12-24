@@ -1,7 +1,8 @@
 """Money and free transfers, rebuilt from public data because FPL only shows them logged in."""
 
+from lineup import HIT_COST  # noqa: F401  (re-exported)
+
 MAX_FREE_TRANSFERS = 5
-HIT_COST = 4
 
 
 def free_transfers(weeks, chips):

@@ -23,6 +23,12 @@ The **H2H Advisor** workflow runs hourly. It sends advice about 48 h and 24 h be
 deadline, and again about 3 h before if the lineup, captain or a player's availability changed.
 Set the manager, league and time zone in `config.json`.
 
+Transfers made for the next gameweek are not public. Record them in **Actions → Pending
+Transfers → Run workflow** and the updated advice arrives by Telegram. Accents do not matter;
+if two players share a name, write `Silva (BOU)`. Records add up and expire at the deadline.
+
+Once a gameweek's data is confirmed, a review compares the advice with what really happened.
+
 `preferences.json` limits the transfers it suggests. Write players as `"Name"` or
 `"Name (CLUB)"`, as FPL shows them, and clubs by short or full name:
 
@@ -33,13 +39,14 @@ Set the manager, league and time zone in `config.json`.
     python3 alerts.py --preview   # print the message without sending it
     python3 alerts.py --force     # send it even if already notified
     python3 advisor.py --preview  # print the advice without sending it
+    python3 review.py --preview   # print the review without sending it
     python3 backtest.py DATA_DIR  # replay past gameweeks (see the file for the data it needs)
     python3 backtest_transfers.py DATA_DIR  # the same for transfers and Wildcard
     python3 -m pytest             # run the tests
 
 ## Good to know
 
-- The advisor sees the squad from the last locked gameweek, not transfers made since.
+- The advisor sees the squad from the last locked gameweek plus the transfers recorded by hand.
 - GitHub can delay scheduled runs, so notice times are approximate.
 - The FPL API is undocumented, and some assists may differ from the official ones.
 - In public repos, GitHub pauses scheduled workflows after 60 days without activity.

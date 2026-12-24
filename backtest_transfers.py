@@ -15,7 +15,7 @@ from statistics import mean, stdev
 
 import lineup as lu
 import planner
-from backtest import form, score
+from backtest import form
 from projections import match_history, project
 
 HORIZON, LAST = 5, 16
@@ -63,7 +63,7 @@ def replay(start):
         for i in range(HORIZON):
             stats = {e["id"]: e["stats"] for e in data["lives"][start + i]["elements"]}
             line = lu.top_lineup(squad, position, {p: weekly[i][p].points for p in squad})
-            total += score(line, position, stats)
+            total += lu.score(line, position, stats)
         return total
 
     rows = []

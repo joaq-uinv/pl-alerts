@@ -47,6 +47,8 @@ def world(monkeypatch, tmp_path):
     config.write_text(json.dumps({"timezone": "America/Argentina/Buenos_Aires"}))
     monkeypatch.setattr(advisor, "CONFIG", config)
     monkeypatch.setattr(advisor, "PREFERENCES", config)
+    monkeypatch.setattr(advisor.journal, "FILE", tmp_path / "log.json")
+    monkeypatch.setattr(advisor.pd, "FILE", tmp_path / "pending.json")
     monkeypatch.setattr(advisor, "STATE", tmp_path / "state.json")
     monkeypatch.setattr(advisor, "fetch", lambda _: bootstrap)
     monkeypatch.setattr(advisor, "advise", advise)
@@ -113,3 +115,9 @@ def test_suspension_clears_but_long_injury_does_not():
     assert advisor.later_availability({"status": "s"}, out) == 1
     assert advisor.later_availability({"status": "i"}, out) == 0
     assert advisor.later_availability({"status": "d"}, Projection(availability=0.5)) == 1
+
+
+def test_advice_is_logged_for_the_review(world):
+    run(40)
+    saved = json.loads(advisor.journal.FILE.read_text())
+    assert saved["season"] == "2026-27" and saved["gameweeks"]["17"]["lineup"]["captain"] == 15
