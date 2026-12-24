@@ -1,0 +1,128 @@
+"""Picking a lineup from a squad, and the odds of an H2H match."""
+import math
+from dataclasses import dataclass
+from itertools import combinations
+
+LIMITS = {1: (1, 1), 2: (3, 5), 3: (2, 5), 4: (1, 3)}
+
+# Variance of a player's gameweek score as a function of the projection,
+# and the extra spread from not knowing the rival's lineup. See backtest.py.
+VARIANCE_BASE, VARIANCE_SLOPE = 3.0, 2.2
+RIVAL_VARIANCE = 40.0
+
+
+@dataclass
+class Lineup:
+    starters: list
+    bench: list          # goalkeeper first, then outfield in substitution order
+    captain: int
+    vice: int
+
+    def multipliers(self):
+        return {p: 2 if p == self.captain else 1 for p in self.starters}
+
+    def formation(self, position):
+        return "-".join(str(sum(position[p] == n for p in self.starters)) for n in (2, 3, 4))
+
+
+@dataclass
+class Odds:
+    win: float
+    draw: float
+    loss: float
+    mine: float
+    rival: float
+
+
+def is_valid(starters, position):
+    counts = {n: 0 for n in LIMITS}
+    for p in starters:
+        counts[position[p]] += 1
+    return len(starters) == 11 and all(lo <= counts[n] <= hi for n, (lo, hi) in LIMITS.items())
+
+
+def from_picks(picks):
+    """The lineup a manager actually locked, starters first."""
+    ordered = sorted(picks, key=lambda p: p["position"])
+    captain = next(p["element"] for p in ordered if p["is_captain"])
+    vice = next(p["element"] for p in ordered if p["is_vice_captain"])
+    ids = [p["element"] for p in ordered]
+    return Lineup(ids[:11], ids[11:], captain, vice)
+
+
+def permanent_picks(get_picks, gameweek):
+    """Last picks known before a gameweek, skipping a Free Hit squad: it is not kept."""
+    last = get_picks(gameweek - 1)
+    if last["active_chip"] == "freehit" and gameweek > 2:
+        last = get_picks(gameweek - 2)
+    return last["picks"]
+
+
+def _cdf(x):
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def _odds(diff, variance, mine, rival):
+    sd = math.sqrt(variance)
+    loss, not_win = _cdf((-0.5 - diff) / sd), _cdf((0.5 - diff) / sd)
+    return Odds(1 - not_win, not_win - loss, loss, mine, rival)
+
+
+def _variance(points):
+    return VARIANCE_BASE + VARIANCE_SLOPE * max(points, 0.0)
+
+
+def match_odds(mine, rival, points):
+    """Players on both sides with the same multiplier cancel out."""
+    a, b = mine.multipliers(), rival.multipliers()
+    total_a = sum(m * points[p] for p, m in a.items())
+    total_b = sum(m * points[p] for p, m in b.items())
+    variance = RIVAL_VARIANCE + sum((a.get(p, 0) - b.get(p, 0)) ** 2 * _variance(points[p])
+                                    for p in a.keys() | b.keys())
+    return _odds(total_a - total_b, variance, total_a, total_b)
+
+
+def best_lineup(squad, position, points, rival=None):
+    """Lineup with the most projected points or, given a rival lineup, the best win odds."""
+    def key(p):
+        return points[p], -p
+
+    valid = [xi for keeper in (p for p in squad if position[p] == 1)
+             for xi in ([keeper, *rest] for rest in
+                        combinations([p for p in squad if position[p] != 1], 10))
+             if is_valid(xi, position)]
+    if not valid:
+        raise ValueError("squad has no valid lineup")
+
+    best, best_score = None, None
+    for xi in valid:
+        ranked = sorted(xi, key=key, reverse=True)
+        for captain in ranked[:4] if rival else ranked[:1]:
+            candidate = Lineup(xi, [], captain, next(p for p in ranked if p != captain))
+            total = sum(points[p] for p in xi) + points[captain]
+            if rival:
+                odds = match_odds(candidate, rival, points)
+                score = (odds.win + odds.draw / 3, total)
+            else:
+                score = (total,)
+            if best_score is None or score > best_score:
+                best, best_score = candidate, score
+    best.starters.sort(key=lambda p: (position[p], -points[p]))
+    best.bench = sorted((p for p in squad if p not in best.starters),
+                        key=lambda p: (position[p] != 1, -points[p]))
+    return best
+
+
+def estimate_rival(last, position, points, available):
+    """Assume the rival repeats their lineup, replacing starters who cannot play."""
+    starters, bench = list(last.starters), list(last.bench)
+    for out in [p for p in starters if not available[p]]:
+        for sub in bench:
+            trial = [sub if p == out else p for p in starters]
+            if available[sub] and is_valid(trial, position):
+                starters, bench = trial, [out if p == sub else p for p in bench]
+                break
+    ranked = sorted((p for p in starters if available[p]), key=lambda p: -points[p])
+    choices = [p for p in (last.captain, last.vice, *ranked) if p in ranked]
+    choices = list(dict.fromkeys(choices)) or starters
+    return Lineup(starters, bench, choices[0], choices[1])

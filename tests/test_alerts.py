@@ -56,12 +56,12 @@ def test_ranking_shares_positions_and_reports_ties_cut_off():
     names = {i: f"P{i}" for i in range(1, 8)}
     lines = alerts.ranking({1: 9, 2: 5, 3: 5, 4: 2, 5: 1, 6: 1, 7: 1}, {2: 2}, names)
     assert lines == ["1. P1  9", "2. P2  5 (+2)", "2. P3  5", "4. P4  2",
-                     "5. P5  1", "…and 2 more on 1"]
+                     "5. P5  1", "…y 2 más con 1"]
 
 
 def test_message_escapes_html():
     text = alerts.build_message(BASE, FIXTURES, 2)
-    assert "End of gameweek 2" in text
+    assert "Fin de la fecha 2" in text
     assert "Two &amp; Co  4 (+1)" in text
     assert "Ten (One)  3 (+1)" in text
 
@@ -102,4 +102,4 @@ def test_failed_send_does_not_save_state(sent, monkeypatch):
 def test_preview_neither_sends_nor_saves(sent, capsys):
     alerts.main(["--preview"])
     assert sent == [] and not alerts.STATE.exists()
-    assert "gameweek 2" in capsys.readouterr().out
+    assert "fecha 2" in capsys.readouterr().out

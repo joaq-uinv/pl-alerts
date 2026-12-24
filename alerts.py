@@ -5,35 +5,14 @@ Environment variables: TELEGRAM_TOKEN and TELEGRAM_CHAT_ID (not needed with --pr
 """
 import argparse
 import json
-import os
-import urllib.error
-import urllib.request
 from collections import Counter
 from html import escape
 from pathlib import Path
 
-API = "https://fantasy.premierleague.com/api/"
+from clients import GameUpdating, fetch, send
+
 STATE = Path(__file__).with_name("state.json")
 TOP = 5
-
-
-def fetch(path):
-    request = urllib.request.Request(API + path, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(request, timeout=30) as r:
-        return json.load(r)
-
-
-def send(text):
-    url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage"
-    payload = {"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": text, "parse_mode": "HTML"}
-    request = urllib.request.Request(url, json.dumps(payload).encode(),
-                                     {"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=30):
-            pass
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="replace")
-        raise SystemExit(f"Telegram rejected the message ({e.code}): {detail}") from None
 
 
 def latest_gameweek(events):
@@ -87,7 +66,7 @@ def ranking(total, in_gameweek, names):
     if len(order) > TOP:
         cut_off = values[TOP:].count(values[TOP - 1])
         if cut_off:
-            lines.append(f"…and {cut_off} more on {values[TOP - 1]}")
+            lines.append(f"…y {cut_off} más con {values[TOP - 1]}")
     return lines
 
 
@@ -95,14 +74,14 @@ def build_message(base, fixtures, gameweek):
     teams = {t["id"]: t["name"] for t in base["teams"]}
     players = {p["id"]: f"{p['web_name']} ({teams[p['team']]})" for p in base["elements"]}
     tables = compute(fixtures, gameweek)
-    blocks = [f"⚽ <b>Premier League {season_name(base['events'])} – End of gameweek {gameweek}</b>\n"
-              "Season totals (+ this gameweek)"]
+    blocks = [f"⚽ <b>Premier League {season_name(base['events'])} – Fin de la fecha {gameweek}</b>\n"
+              "Acumulado de la temporada (+ en esta fecha)"]
     for title, category, names in (
-        ("🔥 Most goals scored", "scored", teams),
-        ("🥅 Most goals conceded", "conceded", teams),
-        ("👟 Goals", "goals", players),
-        ("🎯 Assists", "assists", players),
-        ("⭐ Goals + assists", "ga", players),
+        ("🔥 Equipos más goleadores", "scored", teams),
+        ("🥅 Equipos más goleados", "conceded", teams),
+        ("👟 Goles", "goals", players),
+        ("🎯 Asistencias", "assists", players),
+        ("⭐ Goles + asistencias", "ga", players),
     ):
         blocks.append("\n".join([f"<b>{title}</b>", *ranking(*tables[category], names)]))
     return "\n\n".join(blocks)
@@ -137,4 +116,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except GameUpdating as e:
+        print(e)

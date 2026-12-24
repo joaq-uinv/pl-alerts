@@ -3,6 +3,10 @@
 At the end of each gameweek, sends the season-to-date top 5 via Telegram:
 teams with most goals scored, teams with most goals conceded, goals, assists and G+A.
 
+Before each deadline, the H2H advisor sends the lineup, captain and bench order that give the
+best odds against that gameweek's rival, plus the rival's last lineup and a guess at the next.
+Messages are in Spanish.
+
 ## Setup
 
 1. In Telegram, message **@BotFather**, send `/newbot` and save the token.
@@ -14,14 +18,22 @@ teams with most goals scored, teams with most goals conceded, goals, assists and
 
 After that it runs on its own every 3 hours and notifies once per gameweek.
 
+The **H2H Advisor** workflow runs hourly. It sends advice about 48 h and 24 h before the
+deadline, and again about 3 h before if the lineup, captain or a player's availability changed.
+Set the manager, league and time zone in `config.json`.
+
 ## Local usage
 
     python3 alerts.py --preview   # print the message without sending it
     python3 alerts.py --force     # send it even if already notified
+    python3 advisor.py --preview  # print the advice without sending it
+    python3 backtest.py DATA_DIR  # replay past gameweeks (see the file for the data it needs)
     python3 -m pytest             # run the tests
 
 ## Good to know
 
+- The advisor sees the squad from the last locked gameweek, not transfers made since.
+- GitHub can delay scheduled runs, so notice times are approximate.
 - The FPL API is undocumented, and some assists may differ from the official ones.
 - In public repos, GitHub pauses scheduled workflows after 60 days without activity.
   At the start of a season, check in Actions that it is still enabled.
