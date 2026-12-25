@@ -159,8 +159,11 @@ def project(bootstrap, fixtures, lives, gameweek, use_availability=True, venue_f
                 + share * conceded / 2 * scoring["goals_conceded"][position] * 0.75
             )
         # The ban is for one gameweek, so it does not lower the availability, which can carry over.
-        banned = loan_ban(player, gameweek)
-        result[pid] = Projection(0.0 if banned else points * available, minutes * available,
+        # FPL does not say which match it is, so a double gameweek loses an average one.
+        matches = len(schedule[player["team"]])
+        if banned := loan_ban(player, gameweek) and matches > 0:
+            points *= (matches - 1) / matches
+        result[pid] = Projection(points * available, minutes * available,
                                  available, rate["expected_goals"] + rate["expected_assists"],
-                                 schedule[player["team"]], banned)
+                                 schedule[player["team"]], banned and matches == 1)
     return result

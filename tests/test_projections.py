@@ -82,3 +82,12 @@ def test_a_loanee_scores_nothing_only_against_their_club(world):
     assert banned.minutes > 0 and banned.availability == 1      # still worth buying for later
     assert project(bootstrap, fixtures, lives, 3, False)[1].points == 0
     assert project(bootstrap, fixtures, lives, 4)[1].points == normal > 0
+
+
+def test_a_loanee_can_play_the_other_match_of_a_double_gameweek(world):
+    bootstrap, fixtures, lives = world
+    fixtures.append(fixture(4, 3, 1, 2))
+    both = project(bootstrap, fixtures, lives, 3)[1].points
+    bootstrap["elements"][0]["scout_risks"] = [{"property": "loan_ineligible", "gameweek": 3}]
+    one = project(bootstrap, fixtures, lives, 3)[1]
+    assert one.points == pytest.approx(both / 2) and not one.banned
