@@ -102,6 +102,14 @@ def later_availability(player, projection):
     return 0.0 if projection.availability == 0 and player["status"] != "s" else 1.0
 
 
+def who_can_play(players, projections, later=None):
+    """{player: bool} next gameweek, or in the later one whose projections are given."""
+    if later is None:
+        return {p: x.availability >= PLAYABLE and not x.banned for p, x in projections.items()}
+    return {p: later_availability(players[p], x) > 0 and not later[p].banned
+            for p, x in projections.items()}
+
+
 def read_preferences(preferences, bootstrap):
     """Player ids for each preference, plus the entries that match nobody.
 
@@ -151,11 +159,13 @@ def advise(bootstrap, event, config, preferences, pending, captures=None):
     fixtures, history, transfers = fixtures.result(), history.result(), transfers.result()
 
     projections = project(bootstrap, fixtures, lives, gameweek)
-    available = {p: x.availability >= PLAYABLE for p, x in projections.items()}
     points = {gameweek: {p: x.points for p, x in projections.items()}}
+    can_play = {gameweek: who_can_play(players, projections)}
     for n in ahead[1:]:
+        later = project(bootstrap, fixtures, lives, n, False)
         points[n] = {p: x.points * later_availability(players[p], projections[p])
-                     for p, x in project(bootstrap, fixtures, lives, n, False).items()}
+                     for p, x in later.items()}
+        can_play[n] = who_can_play(players, projections, later)
 
     cache = {}
 
@@ -170,11 +180,9 @@ def advise(bootstrap, event, config, preferences, pending, captures=None):
     weeks = []
     for n in ahead:
         rival = rivals[n]
-        can_play = available if n == gameweek else {
-            p: later_availability(players[p], projections[p]) > 0 for p in players}
         weeks.append(planner.Week(
             n, points[n],
-            lu.estimate_rival(kept(rival[0]), position, points[n], can_play) if rival else None,
+            lu.estimate_rival(kept(rival[0]), position, points[n], can_play[n]) if rival else None,
             rival[1] if rival else None))
     if rivals[gameweek] and "rival" in captures:
         weeks[0].rival = cp.lineup(captures["rival"])
@@ -217,7 +225,7 @@ def advise(bootstrap, event, config, preferences, pending, captures=None):
     advice.market = market = planner.Market(
         position, {p: x["team"] for p, x in players.items()}, price,
         selling, bank,
-        {p for p, x in projections.items() if available[p]
+        {p for p, x in projections.items() if x.availability >= PLAYABLE
          and x.minutes >= planner.MIN_MINUTES and p not in never_buy},
         set(squad) - never_sell)
     advice.free = free
@@ -267,6 +275,8 @@ def why(new, old, projections):
     a, b = projections[new], projections[old]
     if b.availability < a.availability:
         return "el otro está en duda" if b.availability else "el otro no está disponible"
+    if b.banned:
+        return "el otro está a préstamo y enfrenta a su club"
     if not b.fixtures:
         return "el otro no juega esta fecha"
     fdr_a, fdr_b = (min((f[2] for f in x.fixtures), default=5) for x in (a, b))

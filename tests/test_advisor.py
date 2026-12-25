@@ -121,3 +121,17 @@ def test_advice_is_logged_for_the_review(world):
     run(40)
     saved = json.loads(advisor.journal.FILE.read_text())
     assert saved["season"] == "2026-27" and saved["gameweeks"]["17"]["lineup"]["captain"] == 15
+
+
+def test_a_loan_ban_rules_a_player_out_for_that_gameweek_only():
+    fit, hurt = Projection(), Projection(availability=0.0)
+    now = {1: fit, 2: Projection(banned=True), 3: hurt, 4: hurt}
+    players = {1: {"status": "a"}, 2: {"status": "a"}, 3: {"status": "i"}, 4: {"status": "s"}}
+    assert advisor.who_can_play(players, now) == {1: True, 2: False, 3: False, 4: False}
+    later = {1: Projection(banned=True), 2: fit, 3: fit, 4: fit}
+    assert advisor.who_can_play(players, now, later) == {1: False, 2: True, 3: False, 4: True}
+
+
+def test_says_when_a_loan_ban_is_the_reason():
+    fit, banned = (Projection(5, 90, 1.0, 0.1, [(2, True, 3)], b) for b in (False, True))
+    assert "préstamo" in advisor.why(1, 2, {1: fit, 2: banned})

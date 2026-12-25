@@ -349,3 +349,11 @@ def test_advice_sent_by_the_bot_is_not_repeated_as_a_last_minute_change(world, m
     world.tell(kind="text", text="/hice P21 por P8")
     assert json.loads(advisor.STATE.read_text())["slot"] == 24
     assert scheduled(2) == 0
+
+
+def test_noticias_is_not_repeated_by_the_hourly_check(world, monkeypatch):
+    seen = []
+    monkeypatch.setattr(bot.news, "summary", lambda *_: ("las novedades", {3: {}}))
+    monkeypatch.setattr(bot.news, "remember", lambda *told: seen.append(told))
+    assert world.tell(kind="text", text="/noticias") == "las novedades"
+    assert seen == [({3: {}}, "2099-12-26T11:00:00Z")]

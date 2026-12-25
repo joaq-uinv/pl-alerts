@@ -25,6 +25,7 @@ class Projection:
     availability: float = 1.0
     xgi90: float = 0.0
     fixtures: list = field(default_factory=list)   # (rival club id, is_home, fdr)
+    banned: bool = False          # on loan and facing their parent club
 
 
 def availability(player):
@@ -32,6 +33,12 @@ def availability(player):
     if chance is not None:
         return chance / 100
     return 1.0 if player["status"] == "a" else 0.0
+
+
+def loan_ban(player, gameweek):
+    """On loan and facing their parent club. FPL still reports the player as available."""
+    return any(r["property"] == "loan_ineligible" and r["gameweek"] == gameweek
+               for r in player.get("scout_risks") or [])
 
 
 def match_history(lives, fixtures, before):
@@ -151,7 +158,12 @@ def project(bootstrap, fixtures, lives, gameweek, use_availability=True, venue_f
                 + p_sixty * math.exp(-conceded) * scoring["clean_sheets"][position]
                 + share * conceded / 2 * scoring["goals_conceded"][position] * 0.75
             )
-        result[pid] = Projection(points * available, minutes * available, available,
-                                 rate["expected_goals"] + rate["expected_assists"],
-                                 schedule[player["team"]])
+        # The ban is for one gameweek, so it does not lower the availability, which can carry over.
+        # FPL does not say which match it is, so a double gameweek loses an average one.
+        matches = len(schedule[player["team"]])
+        if banned := loan_ban(player, gameweek) and matches > 0:
+            points *= (matches - 1) / matches
+        result[pid] = Projection(points * available, minutes * available,
+                                 available, rate["expected_goals"] + rate["expected_assists"],
+                                 schedule[player["team"]], banned and matches == 1)
     return result
