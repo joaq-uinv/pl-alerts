@@ -70,3 +70,14 @@ def test_future_and_unfinished_matches_are_ignored(world):
     changed[3] = {"elements": [{"id": 1, "stats": stats(xg="9"), "explain": [{"fixture": 3}]}]}
     assert project(bootstrap, fixtures, changed, 3)[1].points == before
     assert project(bootstrap, fixtures, changed, 4)[1].xgi90 < 1   # fixture 3 not finished
+
+
+def test_a_loanee_scores_nothing_only_against_their_club(world):
+    bootstrap, fixtures, lives = world
+    fixtures.append(fixture(4, 4, 1, 2))
+    normal = project(bootstrap, fixtures, lives, 4)[1].points
+    bootstrap["elements"][0]["scout_risks"] = [{"property": "loan_ineligible", "gameweek": 3}]
+    banned = project(bootstrap, fixtures, lives, 3)[1]
+    assert (banned.points, banned.minutes, banned.availability) == (0, 0, 1)
+    assert project(bootstrap, fixtures, lives, 3, False)[1].points == 0
+    assert project(bootstrap, fixtures, lives, 4)[1].points == normal > 0

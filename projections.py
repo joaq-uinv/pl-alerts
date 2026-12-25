@@ -34,6 +34,12 @@ def availability(player):
     return 1.0 if player["status"] == "a" else 0.0
 
 
+def loan_ban(player, gameweek):
+    """On loan and facing their parent club. FPL still reports the player as available."""
+    return any(r["property"] == "loan_ineligible" and r["gameweek"] == gameweek
+               for r in player.get("scout_risks") or [])
+
+
 def match_history(lives, fixtures, before):
     """{player: [(gameweek, matches, stats)]} from finished fixtures before a gameweek."""
     finished = {f["id"] for f in fixtures if f["finished"] or f.get("finished_provisional")}
@@ -151,7 +157,9 @@ def project(bootstrap, fixtures, lives, gameweek, use_availability=True, venue_f
                 + p_sixty * math.exp(-conceded) * scoring["clean_sheets"][position]
                 + share * conceded / 2 * scoring["goals_conceded"][position] * 0.75
             )
-        result[pid] = Projection(points * available, minutes * available, available,
+        # The ban is for one gameweek, so it does not lower the availability, which can carry over.
+        plays = 0.0 if loan_ban(player, gameweek) else available
+        result[pid] = Projection(points * plays, minutes * plays, available,
                                  rate["expected_goals"] + rate["expected_assists"],
                                  schedule[player["team"]])
     return result
