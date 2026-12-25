@@ -99,7 +99,7 @@ def test_tells_when_a_player_recovers(world):
 def test_one_yellow_from_a_ban_is_news_but_serving_it_is_not(world):
     risk = [{"property": "suspension_risk", "notes": "", "gameweek": None, "url": None}]
     world()
-    assert "próxima amarilla" in world(p3={"scout_risks": risk})
+    assert "con la próxima amarilla queda suspendido" in world(p3={"scout_risks": risk})
     assert world(p3={"scout_risks": []}) == ""
 
 
@@ -125,3 +125,17 @@ def test_waits_while_the_new_gameweek_has_no_picks(world, monkeypatch):
         return fetch(path)
     monkeypatch.setattr(news, "fetch", missing)
     assert world() == ""
+
+
+def test_a_loanee_facing_their_club_cannot_play(world):
+    world()
+    loan = [{"property": "loan_ineligible", "notes": "", "gameweek": 17, "url": None}]
+    assert "🔴 <b>P3</b>" in world(p3={"scout_risks": loan})
+
+
+def test_summary_shows_a_recovery_not_told_yet(world):
+    world(p3=HURT)
+    bootstrap = news.fetch("bootstrap")
+    bootstrap["elements"][2] |= {"status": "a", "news": "", "chance_of_playing_next_round": 100}
+    text, _ = news.summary(bootstrap, EVENT, {"manager_id": 5, "league_id": 1})
+    assert "🟢 <b>P3</b> (ONE): disponible" in text

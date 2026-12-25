@@ -31,7 +31,7 @@ PROBLEMS = {
     "head injury": "Golpe en la cabeza", "concussion": "Conmoción cerebral", "knock": "Golpe",
     "illness": "Enfermedad", "lack of match fitness": "Falta de ritmo",
 }
-RISKS = {"suspension_risk": "con la próxima amarilla se pierde un partido",
+RISKS = {"suspension_risk": "con la próxima amarilla queda suspendido",
          "loan_ineligible": "está a préstamo y no puede jugar contra su club"}
 MONTHS = {m: n for n, m in enumerate(
     "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -91,11 +91,15 @@ def facts(player, gameweek):
     chance = player["chance_of_playing_next_round"]
     risks = sorted(r["property"] for r in player.get("scout_risks") or []
                    if r["property"] in RISKS and r["gameweek"] in (None, gameweek))
+    if "loan_ineligible" in risks:
+        chance = 0          # FPL still reports the player as available
     return {"news": player["news"], "chance": 100 if chance is None else chance, "risks": risks}
 
 
 def changed(before, now):
-    """A risk that goes away, such as a ban already served, is not worth a message."""
+    """Against what was last told, if anything. A risk that goes away is not worth a message."""
+    if before is None:
+        return False
     return ((before["news"], before["chance"]) != (now["news"], now["chance"])
             or bool(set(now["risks"]) - set(before["risks"])))
 
@@ -135,19 +139,27 @@ def blocks(bootstrap, groups, current, wanted, otherwise=None):
     return result
 
 
+def told():
+    return json.loads(STATE.read_text())["players"] if STATE.exists() else {}
+
+
 def remember(current):
     STATE.write_text(json.dumps({"players": current}) + "\n")
 
 
 def summary(bootstrap, event, config):
-    """Everyone with a problem right now, for /noticias, and the facts told."""
+    """Everyone with a problem or a change, for /noticias, and the facts told."""
+    before = told()
+
+    def matters(p):
+        now = current[p]
+        return now["news"] or now["chance"] < 100 or now["risks"] or changed(before.get(str(p)), now)
+
     groups = squads(bootstrap, event, config)
     current = read(bootstrap, event, groups)
     text = "\n\n".join([
         f"📰 <b>Novedades para la fecha {event['id']}</b>",
-        *blocks(bootstrap, groups, current,
-                lambda p: current[p]["news"] or current[p]["chance"] < 100 or current[p]["risks"],
-                "🟢 Todos disponibles"),
+        *blocks(bootstrap, groups, current, matters, "🟢 Todos disponibles"),
         f'<a href="{LINEUPS}">Pronóstico de titulares</a> (no es oficial, en inglés)'])
     return text, current
 
@@ -171,9 +183,9 @@ def main(argv=None):
         print("The last squads are not public yet; the next run will retry.")
         return
     current = read(bootstrap, event, groups)
-    told = json.loads(STATE.read_text())["players"] if STATE.exists() else {}
+    before = told()
     news = blocks(bootstrap, groups, current,
-                  lambda p: str(p) in told and changed(told[str(p)], current[p]))
+                  lambda p: changed(before.get(str(p)), current[p]))
     if args.preview:
         print("\n\n".join(news) or "Nothing new.")
         return
