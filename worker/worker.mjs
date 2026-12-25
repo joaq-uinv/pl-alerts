@@ -1,4 +1,5 @@
-// Receives Telegram messages and starts the "Telegram Bot" workflow on GitHub.
+// Receives Telegram messages and starts the "Telegram Bot" workflow on GitHub. Every hour it
+// also starts "H2H Advisor", because GitHub skips most of its own scheduled runs.
 // Secrets, set by the "Set Up Telegram Bot" workflow: WEBHOOK_SECRET, CHAT_ID,
 // GITHUB_TOKEN and GITHUB_REPOSITORY.
 
@@ -19,7 +20,25 @@ export function simplify(update) {
   return null;
 }
 
+const start = (env, workflow, inputs) => fetch(
+  `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches`,
+  {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      Accept: "application/vnd.github+json",
+      "User-Agent": "pl-alerts-bot",
+    },
+    body: JSON.stringify({ ref: "main", inputs }),
+  },
+);
+
 export default {
+  async scheduled(controller, env) {
+    const started = await start(env, "advisor.yml");
+    if (!started.ok) throw new Error(`GitHub answered ${started.status}: ${await started.text()}`);
+  },
+
   async fetch(request, env) {
     if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.WEBHOOK_SECRET) {
       return new Response("Forbidden", { status: 403 });
@@ -31,18 +50,7 @@ export default {
     const simple = simplify(update);
     if (!simple) return say(chat, "Mandame texto o una captura de pantalla.");
 
-    const started = await fetch(
-      `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/workflows/bot.yml/dispatches`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-          Accept: "application/vnd.github+json",
-          "User-Agent": "pl-alerts-bot",
-        },
-        body: JSON.stringify({ ref: "main", inputs: { update: JSON.stringify(simple) } }),
-      },
-    );
+    const started = await start(env, "bot.yml", { update: JSON.stringify(simple) });
     if (!started.ok) {
       console.log("GitHub answered", started.status, await started.text());
       return say(chat, `⚠️ No pude arrancar en GitHub (error ${started.status}). `
