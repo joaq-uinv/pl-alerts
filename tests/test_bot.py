@@ -300,3 +300,18 @@ def test_consejo_sends_pictures_or_the_full_lists(world, monkeypatch, tmp_path):
     monkeypatch.setattr(advisor, "send_album", refuse)
     world.tell(kind="text", text="/consejo")
     assert "Banco, en orden" in texts[1] and "Rival en la fecha" in texts[1]
+
+
+def test_hice_adds_up_and_deshacer_clears(world, monkeypatch, tmp_path):
+    monkeypatch.setattr(advisor, "send_album", lambda _: None)
+    monkeypatch.setattr(advisor, "send", lambda _: None)
+    monkeypatch.setattr(bot.journal, "FILE", tmp_path / "log.json")
+    deadline = "2099-12-26T11:00:00Z"
+    world.tell(kind="text", text="/hice P20 por P3")
+    text = world.tell(kind="text", text="/hice P21 por P8, triple captain")
+    assert "Compraste a P20 y vendiste a P3" in text and "Triple Captain" in text
+    assert bot.pd.load(deadline) == {"deadline": deadline, "moves": [[3, 20], [8, 21]],
+                                     "chip": "3xc"}
+    captures.save(deadline, "mine", lu.Lineup(ELEVEN, BENCH, 15, 14), datetime.now(timezone.utc))
+    world.tell(kind="text", text="/deshacer")
+    assert bot.pd.load(deadline)["moves"] == [] and "mine" not in captures.load(deadline)

@@ -26,9 +26,10 @@ The **H2H Advisor** workflow runs hourly. It sends advice about 48 h and 24 h be
 deadline, and again about 3 h before if the lineup, captain or a player's availability changed.
 Set the manager, league and time zone in `config.json`.
 
-Transfers made for the next gameweek are not public. Record them in **Actions → Pending
-Transfers → Run workflow** and the updated advice arrives by Telegram. Accents do not matter;
-if two players share a name, write `Silva (BOU)`. Records add up and expire at the deadline.
+Transfers made for the next gameweek are not public. Tell the bot with
+`/hice De Cuyper por Vuskovic` and it sends the updated advice. Accents do not matter; if two
+players share a name, write `Silva (BOU)`. Records add up and expire at the deadline, and
+`/deshacer` clears them.
 
 Once a gameweek's data is confirmed, a review compares the advice with what really happened.
 
@@ -63,6 +64,7 @@ commands do not use Claude, so they work without credit:
 - `/consejo`: the current advice, with a picture of each lineup.
 - `/probar Silva por Calafiori, capitán Groß`: how your odds change. The player coming in goes
   first; if he is not in your squad, it counts as a transfer.
+- `/hice` and `/deshacer`: record what you already did in FPL, or forget it.
 
 ## Local usage
 

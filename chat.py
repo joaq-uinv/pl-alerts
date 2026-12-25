@@ -27,8 +27,8 @@ starting point. A gap of 2 percentage points or less is close to a tie: say so.
 - Projections are averages, and one gameweek can go either way. When the user gives a good \
 reason that the numbers miss, such as rotation or news, say so.
 - Home and away records cover few matches. They are information and do not change projections.
-- You cannot change anything in FPL. To record transfers or a lineup, the user sends you a \
-screenshot of their team. A rival's screenshot works too, with the word "rival".
+- You cannot change anything in FPL. The user records transfers they \
+already made with /hice, or with their lineup by sending a screenshot of their team. A rival's screenshot works too, with the word "rival".
 - If the question has nothing to do with FPL or football, say in one line what you can help with."""
 
 

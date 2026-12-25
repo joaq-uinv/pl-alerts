@@ -6,7 +6,6 @@ Notices go out about 48 h and 24 h before the deadline, plus a last one about
 """
 import argparse
 import json
-import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -366,7 +365,7 @@ def pictures(advice, projections, bootstrap):
     import pitch       # here because review.py imports this file and runs without Pillow
 
     position = {p["id"]: p["element_type"] for p in bootstrap["elements"]}
-    colors = "Color del partido: dificultad (FDR)."
+    colors = "Franja: dificultad del partido (verde fácil, gris media, rojo difícil)."
 
     def draw(line, title, subtitle="", **options):
         parts = [line.formation(position)] + ([subtitle] if subtitle else [])
@@ -379,7 +378,7 @@ def pictures(advice, projections, bootstrap):
                    note=colors)]
     if advice.plan_lineup:
         result.append(draw(advice.plan_lineup, "Con las transferencias", outlook(advice.plan_odds),
-                           note=f"En amarillo, los que comprás. {colors}",
+                           note="En amarillo, los que comprás.",
                            marked={into for _, into in advice.plan.moves}))
     if advice.rival_estimate:
         real, guess = advice.rival_last, advice.rival_estimate
@@ -527,12 +526,6 @@ def build_message(advice, projections, bootstrap, zone, headline=None, lists=Tru
     if advice.unknown:
         blocks.append(["⚠️ No encontré en preferences.json: "
                        + escape(", ".join(advice.unknown), quote=False)])
-    form = "el formulario"
-    if repo := os.environ.get("GITHUB_REPOSITORY"):
-        form = (f'<a href="https://github.com/{repo}/actions/workflows/pending.yml">'
-                "el formulario</a> (tocá <b>Run workflow</b>)")
-    if os.environ.get("BOT_ENABLED") == "true":
-        form = f"una captura de tu equipo o {form}"
     if advice.pending or advice.active_chip:
         rows = ["✍️ <b>Cambios que cargaste</b>"]
         rows += [f"Sale {name(out)}, entra {name(into)}" for out, into in advice.pending]
@@ -540,10 +533,10 @@ def build_message(advice, projections, bootstrap, zone, headline=None, lists=Tru
             rows.append(f"Hit de −{mk.HIT_COST * advice.pending_hits}, ya descontado.")
         if advice.market and advice.market.bank < 0:
             rows.append("⚠️ Según los precios de hoy no te alcanzaba: revisá si está bien cargado.")
-        blocks.append([*rows, f"Si hacés más, cargalos con {form}."])
+        blocks.append([*rows, "Si hacés más, contame con /hice. /deshacer borra todo."])
     else:
         blocks.append([f"ℹ️ Usa tu plantel de la fecha {advice.gameweek - 1}. "
-                       f"Si ya hiciste cambios, cargalos con {form}."])
+                       "Si ya hiciste cambios, contame: /hice De Cuyper por Vuskovic."])
     return "\n\n".join("\n".join(b) for b in blocks)
 
 

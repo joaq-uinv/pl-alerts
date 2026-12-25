@@ -1,22 +1,22 @@
-"""Record transfers already made for the next gameweek, which public data does not show.
+"""Transfers and chips the user already played in FPL, which public data does not show.
 
-Usage: python pending.py --out "A, B" --in "C, D" [--chip "Triple Captain"] [--clear]
-Each call adds to what was recorded before. Everything expires at the deadline.
+The bot records them with /hice. They add up, and expire at the deadline.
 """
-import argparse
 import json
-import sys
+import re
 from collections import Counter
-from html import escape
 from pathlib import Path
 
-import lineup as lu
-from clients import GameUpdating, fetch, send
-from names import Rejected, label, pick_one
+from names import Rejected, label, normalize, pick_one
 
-ROOT = Path(__file__).parent
-FILE = ROOT / "pending.json"
-CHIPS = {"none": None, "Triple Captain": "3xc", "Wildcard": "wildcard"}
+FILE = Path(__file__).with_name("pending.json")
+CHIPS = {"triple captain": "3xc", "wildcard": "wildcard"}
+
+USAGE = ("Contame lo que ya hiciste en FPL, así:\n"
+         "/hice De Cuyper por Vuskovic\n"
+         "/hice De Cuyper por Vuskovic, Muharemovic por Calafiori\n"
+         "/hice triple captain\n\n"
+         "Primero va el que compraste. Con /deshacer borro todo lo que me contaste.")
 
 
 def load(deadline):
@@ -40,73 +40,30 @@ def merge(moves):
     return [[o, i] for o, i in result.items() if o != i]
 
 
-def split(text):
-    return [name.strip() for name in text.split(",") if name.strip()]
-
-
-def pair(outs, ins, squad, bootstrap):
-    """Match the names typed with players and pair them by position."""
+def parse(text, squad, bootstrap):
+    """(moves, chip) from "A por B, C por D, triple captain". `squad` is the current one."""
     players = {p["id"]: p for p in bootstrap["elements"]}
+    squad, moves, chip = set(squad), [], None
+    for part in (p.strip() for p in re.split(r"[,;\n]", text)):
+        if not part:
+            continue
+        if normalize(part) in CHIPS:
+            chip = CHIPS[normalize(part)]
+            continue
+        found = re.fullmatch(r"(.+?)\s+por\s+(.+)", part, re.IGNORECASE)
+        if not found:
+            raise Rejected(f"No entendí \"{part}\". {USAGE}")
+        out = pick_one(found[2], bootstrap, lambda p: p in squad, "no está en tu equipo.")
+        into = pick_one(found[1], bootstrap, lambda p: p not in squad, "ya está en tu equipo.")
+        if players[out]["element_type"] != players[into]["element_type"]:
+            raise Rejected(f"{label(into, bootstrap)} y {label(out, bootstrap)} no juegan en la "
+                           "misma posición.")
+        squad = squad - {out} | {into}
+        moves.append([out, into])
+    if not moves and not chip:
+        raise Rejected(USAGE)
     clubs = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
-
-    if len(outs) != len(ins):
-        raise Rejected(f"Salen {len(outs)} y entran {len(ins)}: tienen que ser la misma cantidad.")
-    leaving = [pick_one(e, bootstrap, lambda p: p in squad, "no está en tu equipo.") for e in outs]
-    arriving = [pick_one(e, bootstrap, lambda p: p not in squad, "ya está en tu equipo.") for e in ins]
-    if len(set(leaving)) < len(leaving) or len(set(arriving)) < len(arriving):
-        raise Rejected("Hay un jugador repetido.")
-
-    moves = []
-    for out in leaving:
-        match = next((p for p in arriving
-                      if players[p]["element_type"] == players[out]["element_type"]), None)
-        if match is None:
-            raise Rejected(f"{label(out, bootstrap)}: no hay un reemplazo de la misma posición.")
-        arriving.remove(match)
-        moves.append([out, match])
-
-    swap = dict(moves)
-    per_club = Counter(players[swap.get(p, p)]["team"] for p in squad)
-    crowded = [clubs[c] for c, n in per_club.items() if n > 3]
+    crowded = [clubs[c] for c, n in Counter(players[p]["team"] for p in squad).items() if n > 3]
     if crowded:
         raise Rejected(f"Quedarían más de 3 jugadores de {', '.join(crowded)}.")
-    return moves
-
-
-def main(argv=None):
-    ap = argparse.ArgumentParser(description="Record pending FPL transfers")
-    ap.add_argument("--out", default="", help="players sold, separated by commas")
-    ap.add_argument("--in", dest="into", default="", help="players bought, separated by commas")
-    ap.add_argument("--chip", choices=CHIPS, default="none", help="chip active this gameweek")
-    ap.add_argument("--clear", action="store_true", help="forget what was recorded before")
-    args = ap.parse_args(argv)
-
-    bootstrap = fetch("bootstrap-static/")
-    event = next((e for e in bootstrap["events"] if e["is_next"]), None)
-    if event is None:
-        raise Rejected("No hay una próxima fecha.")
-    state = load(event["deadline_time"])
-    if args.clear:
-        state.update(moves=[], chip=None)
-
-    me = json.loads((ROOT / "config.json").read_text())["manager_id"]
-    last = lu.permanent_picks(lambda n: fetch(f"entry/{me}/event/{n}/picks/"), event["id"])
-    swap = dict(state["moves"])
-    squad = {swap.get(p["element"], p["element"]) for p in last}
-    state["moves"] = merge(state["moves"] + pair(split(args.out), split(args.into), squad,
-                                                 bootstrap))
-    state["chip"] = CHIPS[args.chip] or state["chip"]
-    save(state)
-    print(f"Recorded for gameweek {event['id']}: {len(state['moves'])} transfers, "
-          f"chip {state['chip']}.")
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except Rejected as e:
-        send(f"❌ <b>No cargué los cambios</b>\n{escape(str(e), quote=False)}")
-        sys.exit(f"Rejected: {e}")
-    except GameUpdating as e:
-        send("❌ <b>No cargué los cambios</b>\nFPL se está actualizando. Probá más tarde.")
-        sys.exit(str(e))
+    return moves, chip

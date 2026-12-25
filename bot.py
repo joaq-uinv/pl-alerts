@@ -39,7 +39,14 @@ Todo eso usa Claude y necesita créditos.
 Gratis:
 • /consejo: el consejo actual, con las formaciones en imagen.
 • /probar Silva por Calafiori: cómo cambian tus chances. Primero va el que entra. \
-Podés probar varios cambios separados por comas, transferencias y "capitán Groß"."""
+Podés probar varios cambios separados por comas, transferencias y "capitán Groß".
+• /hice De Cuyper por Vuskovic: me contás una transferencia que ya hiciste en FPL y recalculo. \
+También "triple captain" o "wildcard".
+• /deshacer: olvido las transferencias, el chip y la formación que me contaste."""
+
+COMMANDS = {"consejo": "Ver el consejo actual", "probar": "Probar cambios sin guardar nada",
+            "hice": "Contar lo que ya hiciste en FPL", "deshacer": "Olvidar lo que me contaste",
+            "ayuda": "Qué puedo hacer"}
 
 
 class Game:
@@ -263,6 +270,37 @@ def try_out(text):
                "\n".join(rows))
 
 
+def record_done(text):
+    """The /hice command: add transfers and chips already played, and advise again."""
+    game = Game()
+    advice, _ = game.advise()
+    moves, chip = pd.parse(text, advice.mine.starters + advice.mine.bench, game.bootstrap)
+    state = pd.load(game.deadline)
+    state["moves"], state["chip"] = pd.merge(state["moves"] + moves), chip or state["chip"]
+    pd.save(state)
+    rows = [f"Compraste a {game.names[b]} y vendiste a {game.names[a]}" for a, b in state["moves"]]
+    if state["chip"]:
+        rows.append(f"Activaste {advisor.CHIP_NAMES[state['chip']]}")
+    send("\n".join(["✅ <b>Anotado para esta fecha</b>", *(rows or ["Sin cambios"]),
+                    "Va el consejo recalculado. Si algo está mal, mandá /deshacer."]))
+    current_advice()
+
+
+def forget():
+    """The /deshacer command. The rival's lineup stays: it is not something the user did."""
+    game = Game()
+    pd.save({"deadline": game.deadline, "moves": [], "chip": None})
+    cp.forget(game.deadline, "mine")
+    send("🗑️ Listo, olvidé tus transferencias, tu chip y tu formación de esta fecha. "
+         "En FPL no cambió nada. Con /consejo ves el consejo de nuevo.")
+
+
+def show_help():
+    telegram("setMyCommands", commands=[{"command": c, "description": d}
+                                        for c, d in COMMANDS.items()])
+    send(HELP)
+
+
 def current_advice():
     game = Game()
     advice, projections = game.advise()
@@ -288,8 +326,12 @@ def handle(update, state):
         current_advice()
     elif text.startswith("/probar"):
         try_out(text.removeprefix("/probar"))
+    elif text.startswith("/hice"):
+        record_done(text.removeprefix("/hice"))
+    elif text.startswith("/deshacer"):
+        forget()
     elif text.startswith("/"):
-        send(HELP)
+        show_help()
     elif correcting(state):
         read_capture(update, state, budget)
     else:
