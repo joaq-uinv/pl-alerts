@@ -357,3 +357,11 @@ def test_noticias_is_not_repeated_by_the_hourly_check(world, monkeypatch):
     monkeypatch.setattr(bot.news, "remember", lambda *told: seen.append(told))
     assert world.tell(kind="text", text="/noticias") == "las novedades"
     assert seen == [({3: {}}, "2099-12-26T11:00:00Z")]
+
+
+def test_goles_sends_the_same_summary_as_the_end_of_the_gameweek(world, monkeypatch):
+    monkeypatch.setattr(bot.alerts, "current_messages", lambda _: ["goleadores", "goleados", "G+A"])
+    world.tell(kind="text", text="/goles")
+    assert [text for text, _ in world.sent] == ["goleadores", "goleados", "G+A"]
+    monkeypatch.setattr(bot.alerts, "current_messages", lambda _: [])
+    assert "Todavía no terminó" in world.tell(kind="text", text="/goles")

@@ -1,7 +1,8 @@
 # Premier League Alerts
 
-At the end of each gameweek, sends the season-to-date top 5 via Telegram:
-teams with most goals scored, teams with most goals conceded, goals, assists and G+A.
+At the end of each gameweek, sends the season-to-date top 5 via Telegram: teams with most goals
+scored and conceded, with their last match, their record home and away and their three main
+players, and the top players by goals, assists and G+A.
 
 Before each deadline, the H2H advisor sends the lineup, captain and bench order that give the
 best odds against that gameweek's rival, transfers worth making over the next five gameweeks,
@@ -67,6 +68,7 @@ commands do not use Claude, so they work without credit:
 - `/consejo`: the current advice, with a picture of each lineup.
 - `/probar Silva por Calafiori, capitán Groß`: how your odds change. The player coming in goes
   first; if he is not in your squad, it counts as a transfer.
+- `/goles`: the end-of-gameweek summary, at any time.
 - `/noticias`: who is injured, suspended or in doubt now, in both squads.
 - `/hice` and `/deshacer`: record what you already did in FPL, or forget it.
 
