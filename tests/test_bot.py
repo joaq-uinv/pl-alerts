@@ -12,7 +12,9 @@ import chat
 import claude
 import lineup as lu
 import planner
+import pitch
 import screenshot
+import whatif
 from names import Rejected
 from projections import Projection
 
@@ -20,7 +22,7 @@ POSITION = {p: 1 if p <= 2 else 2 if p <= 7 else 3 if p <= 12 else 4 for p in ra
 POSITION |= {20: 2, 21: 3, 22: 3}
 BOOTSTRAP = {
     "events": [{"id": 17, "is_next": True, "deadline_time": "2099-12-26T11:00:00Z"}],
-    "teams": [{"id": n, "short_name": f"C{n:02}", "name": f"Club {n}"} for n in range(1, 31)],
+    "teams": [{"id": n, "short_name": f"C{n:02}", "name": f"Club {n}", "code": n} for n in range(1, 31)],
     "elements": [{"id": p, "web_name": "Silva" if p in (12, 22) else f"P{p}", "team": p,
                   "element_type": n, "now_cost": 50} for p, n in POSITION.items()],
 }
@@ -127,6 +129,9 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "7")
     sent, words = [], []
     monkeypatch.setattr(bot, "send", lambda text, buttons=None: sent.append((text, buttons)))
+    monkeypatch.setattr(bot, "send_photo",
+                        lambda png, text, buttons=None: sent.append((text, buttons)))
+    monkeypatch.setattr(pitch, "shirt", lambda code: None)
 
     class World:
         next_id, next_reading = 0, reading()
@@ -147,7 +152,7 @@ def world(monkeypatch, tmp_path):
 
 def test_nothing_is_saved_until_confirmed(world):
     text = world.tell(kind="photo", file="f")
-    assert "tu equipo" in text and "P15 (C)" in text and "Sin transferencias" in text
+    assert "tu equipo" in text and "capitán P15" in text and "Sin transferencias" in text
     assert world.sent[-1][1] == [("✅ Sí", "yes:1"), ("✏️ Corregir", "fix:1")]
     assert not captures.FILE.exists()
     assert "Ganar: <b>" in world.tell(kind="button", data="yes:1")
@@ -238,3 +243,60 @@ def test_try_changes_compares_and_checks(world):
         try_changes.call({"start": ["P15"], "bench": ["P14"]})
     with pytest.raises(chat.ToolError, match="misma posición"):
         try_changes.call({"start": [], "bench": [], "sell": ["P3"], "buy": ["P21"]})
+
+
+def parse(text):
+    advice, _ = bot.Game().advise()
+    return whatif.parse(text, advice, BOOTSTRAP)
+
+
+def test_parse_tells_swaps_from_transfers(world):
+    # Defenders are interchangeable here: one starts and one is on the bench.
+    advice, _ = bot.Game().advise()
+    into = next(p for p in advice.mine.bench if POSITION[p] == 2)
+    out = next(p for p in advice.mine.starters if POSITION[p] == 2)
+    assert parse(f"P{into} por P{out}, Capitán P14") == {
+        "start": [into], "bench": [out], "captain": 14, "moves": []}
+    assert parse(f"P20 por P{into}\nP20 por P{out}") == {
+        "start": [20], "bench": [out], "captain": None, "moves": [(into, 20)]}
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("", "Escribilo así"), ("hola", "No entendí"), ("P20 por P21", "no está en tu equipo"),
+    ("P14 por P15", "en el banco"), ("Nadie por P15", "no encontré"),
+    ("P20 por P15", "misma posición"),
+])
+def test_try_out_explains_mistakes(world, text, reason):
+    assert reason in world.tell(kind="text", text=f"/probar {text}")
+
+
+def test_try_out_shows_odds_and_transfer_cost(world):
+    text = world.tell(kind="text", text="/probar capitán P13")
+    assert "Capitán: P13" in text and "(peor)" in text
+    text = world.tell(kind="text", text="/probar P20 por P7, P21 por P9")
+    assert "Comprás a P20 y vendés a P7" in text and "hit de −4" in text
+    assert "Te quedarían 0,0 M" in text
+
+
+def test_a_benched_player_takes_the_place_of_the_one_who_came_in(world):
+    advice, _ = bot.Game().advise()
+    advice.saved = lu.Lineup(ELEVEN, BENCH, 15, 14)
+    after = whatif.try_changes(advice, [6], [3]).after
+    assert after.bench == [2, 12, 3, 7] and 6 in after.starters
+
+
+def test_consejo_sends_pictures_or_the_full_lists(world, monkeypatch, tmp_path):
+    albums, texts = [], []
+    monkeypatch.setattr(advisor, "send_album", albums.append)
+    monkeypatch.setattr(advisor, "send", texts.append)
+    monkeypatch.setattr(bot.journal, "FILE", tmp_path / "log.json")
+    monkeypatch.setitem(BOOTSTRAP["events"][0], "deadline_time", "2099-12-26T11:00:00Z")
+    world.tell(kind="text", text="/consejo")
+    assert len(albums[0]) == 2 and all(p.startswith(b"\x89PNG") for p in albums[0])
+    assert "Banco, en orden" not in texts[0] and "Rival en la fecha" not in texts[0]
+
+    def refuse(_):
+        raise SystemExit("Telegram rejected the message")
+    monkeypatch.setattr(advisor, "send_album", refuse)
+    world.tell(kind="text", text="/consejo")
+    assert "Banco, en orden" in texts[1] and "Rival en la fecha" in texts[1]

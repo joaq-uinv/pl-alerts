@@ -34,6 +34,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -q -r requirements.txt
       - name: Record the transfers
         run: python3 pending.py --out "$OUT" --in "$IN" --chip "$CHIP" ${{ inputs.clear && '--clear' || '' }}
         env:

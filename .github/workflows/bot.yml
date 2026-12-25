@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: requirements-bot.txt
+          cache-dependency-path: requirements*.txt
       - run: pip install -q -r requirements-bot.txt
       - name: Answer
         run: python3 bot.py

@@ -7,9 +7,9 @@ from anthropic import beta_tool
 from anthropic.lib.tools import ToolError
 
 import claude
-import lineup as lu
 import planner
 import venue
+import whatif
 from market import HIT_COST
 from names import Rejected, find_clubs, label, pick_one
 
@@ -51,14 +51,11 @@ def build_tools(advice, projections, bootstrap):
     def find(names, among=lambda p: True, where=""):
         return [pick_one(n, bootstrap, among, where) for n in names]
 
-    def describe(line, hits):
-        odds = (lu.match_odds(line, week.rival, week.points, HIT_COST * hits, captain_multiplier)
-                if week.rival else None)
-        total = (sum(week.points[p] for p in line.starters)
-                 + (captain_multiplier - 1) * week.points[line.captain] - HIT_COST * hits)
+    def describe(line, odds, hits):
+        points = whatif.total(line, week, HIT_COST * hits, captain_multiplier)
         return {"formation": line.formation(position), "starters": [tell(p) for p in line.starters],
                 "captain": tell(line.captain), "vice": tell(line.vice),
-                "projected_points": round(total, 1),
+                "projected_points": round(points, 1),
                 "win_odds_percent": round(100 * odds.win, 1) if odds else None}
 
     def answer(work):
@@ -87,46 +84,27 @@ def build_tools(advice, projections, bootstrap):
         def work():
             outs = find(sell or [], lambda p: p in squad, "no está en tu equipo.")
             ins = find(buy or [], lambda p: p not in squad, "ya está en tu equipo.")
-            if len(outs) != len(ins) or any(position[a] != position[b]
-                                            for a, b in zip(outs, ins)):
+            if len(outs) != len(ins):
                 raise Rejected("Cada venta necesita una compra de la misma posición.")
             moves = tuple(zip(outs, ins))
-            result = {"starting_point": describe(base, advice.pending_hits)}
-            paid = 0 if advice.active_chip == "wildcard" else max(0, len(moves) - advice.free)
-            hits = advice.pending_hits + paid
-            if moves:
-                owned = planner.apply(squad, moves)
-                money = market.cash_after(moves)
-                crowded = {clubs[market.club[p]] for p in owned
-                           if sum(market.club[q] == market.club[p] for q in owned) > 3}
-                before = planner.evaluate(squad, (), advice.weeks, market, advice.pending_hits)
-                after = planner.evaluate(squad, moves, advice.weeks, market, hits)
-                result["transfers"] = {
-                    "possible": money >= 0 and not crowded, "money_left_millions": money / 10,
-                    "over_three_players_from": sorted(crowded),
-                    "extra_hit_points": HIT_COST * paid,
-                    "projected_gain_next_gameweeks": round(after.points - before.points, 1),
-                    "gameweeks_counted": len(advice.weeks)}
             starters, rest = (planner.apply(g, moves) for g in (base.starters, base.bench))
             entering = find(start, lambda p: p in rest, "no está en el banco.")
             leaving = find(bench, lambda p: p in starters, "no es titular.")
             eleven = [p for p in starters if p not in leaving] + entering
-            if not lu.is_valid(eleven, position):
-                raise Rejected("Esa formación no es válida: hacen falta 1 arquero, 3 a 5 "
-                               "defensores, 2 a 5 mediocampistas y 1 a 3 delanteros.")
-            swap = dict(moves)
-            leader = (find([captain], lambda p: p in eleven, "no es titular.")[0] if captain
-                      else swap.get(base.captain, base.captain))
-            ranked = sorted(eleven, key=lambda p: -week.points[p])
-            if leader not in eleven:
-                leader = ranked[0]
-            vice = swap.get(base.vice, base.vice)
-            if vice not in eleven or vice == leader:
-                vice = next(p for p in ranked if p != leader)
-            subs = [p for p in rest if p not in entering] + leaving
-            result["with_changes"] = describe(lu.Lineup(eleven, subs, leader, vice), hits)
-            result["best_with_this_squad"] = describe(
-                lu.best_lineup(starters + rest, position, week.points, week.rival), hits)
+            leader = (find([captain], lambda p: p in eleven, "no sería titular.")[0] if captain
+                      else None)
+            o = whatif.try_changes(advice, entering, leaving, leader, moves)
+            hits = advice.pending_hits + o.paid_hits
+            result = {"starting_point": describe(o.before, o.before_odds, advice.pending_hits)}
+            if moves:
+                result["transfers"] = {
+                    "possible": o.possible, "money_left_millions": o.money / 10,
+                    "over_three_players_from": sorted(clubs[c] for c in o.crowded),
+                    "extra_hit_points": HIT_COST * o.paid_hits,
+                    "projected_gain_next_gameweeks": round(o.gain, 1),
+                    "gameweeks_counted": len(advice.weeks)}
+            result["with_changes"] = describe(o.after, o.after_odds, hits)
+            result["best_with_this_squad"] = describe(o.best, o.best_odds, hits)
             return result
         return answer(work)
 

@@ -23,7 +23,7 @@ import pending as pd
 import planner
 import venue
 from alerts import season_name
-from clients import GameUpdating, fetch, send
+from clients import GameUpdating, fetch, send, send_album, send_photo
 from names import find_clubs, find_players
 from projections import project
 
@@ -284,7 +284,7 @@ def million(tenths):
     return number(tenths / 10) + " M"
 
 
-def transfer_block(advice, name, detail, grouped):
+def transfer_block(advice, name, detail, grouped, lists):
     plan, market = advice.plan, advice.market
     gratis = "1 gratis" if advice.free == 1 else f"{advice.free} gratis"
     if advice.active_chip == "wildcard":
@@ -305,8 +305,8 @@ def transfer_block(advice, name, detail, grouped):
         rows.append(f"Ganar esta fecha: {advice.odds.win:.0%} → {advice.plan_odds.win:.0%}")
     rows.append(f"Mejora esperada en {ch.HORIZON} fechas: {number(advice.horizon_gain)} pts")
     rows.append(f"Quedan {million(market.cash_after(plan.moves))} en el banco")
-    rows.append("<b>Titulares con el cambio</b>")
-    return rows + grouped(advice.plan_lineup)
+    return rows + (["<b>Titulares con el cambio</b>", *grouped(advice.plan_lineup)] if lists
+                   else [])
 
 
 def venue_block(advice, projections, name):
@@ -361,7 +361,58 @@ def chip_block(advice, name):
     return rows
 
 
-def build_message(advice, projections, bootstrap, zone, headline=None):
+def pictures(advice, projections, bootstrap):
+    """The lineups worth seeing: the user's, with the transfers, and the rival's."""
+    import pitch       # here because review.py imports this file and runs without Pillow
+
+    position = {p["id"]: p["element_type"] for p in bootstrap["elements"]}
+    colors = "Color del partido: dificultad (FDR)."
+
+    def draw(line, title, subtitle="", **options):
+        parts = [line.formation(position)] + ([subtitle] if subtitle else [])
+        return pitch.draw_lineup(line, projections, bootstrap, title, " · ".join(parts), **options)
+
+    def outlook(odds):
+        return f"{number(odds.mine)} pts esperados · ganar {odds.win:.0%}" if odds else ""
+
+    result = [draw(advice.mine, f"Tu equipo · fecha {advice.gameweek}", outlook(advice.odds),
+                   note=colors)]
+    if advice.plan_lineup:
+        result.append(draw(advice.plan_lineup, "Con las transferencias", outlook(advice.plan_odds),
+                           note=f"En amarillo, los que comprás. {colors}",
+                           marked={into for _, into in advice.plan.moves}))
+    if advice.rival_estimate:
+        real, guess = advice.rival_last, advice.rival_estimate
+        source = "según tu captura" if advice.rival_seen else "estimado"
+        if guess.chip:
+            source += f" · {CHIP_NAMES[guess.chip]}"
+        result.append(draw(guess, f"{advice.rival_name} · {source}",
+                           f"{number(advice.odds.rival)} pts esperados", note=colors))
+        same = (set(real.starters) == set(guess.starters)
+                and (real.captain, real.vice) == (guess.captain, guess.vice))
+        if not same:
+            result.append(draw(real, f"{advice.rival_name} · fecha {advice.gameweek - 1}",
+                               "lo que jugó de verdad", detail=False))
+    return result
+
+
+def send_advice(advice, projections, bootstrap, zone, headline=None):
+    """Pictures and then the text. If they cannot be sent, the text lists the lineups."""
+    try:
+        album = pictures(advice, projections, bootstrap)
+        if len(album) > 1:
+            send_album(album)
+        else:
+            send_photo(album[0], "")
+        shown = True
+    except (Exception, SystemExit) as e:
+        print(f"Pictures not sent: {e!r}")
+        shown = False
+    send(build_message(advice, projections, bootstrap, zone, headline, lists=not shown))
+
+
+def build_message(advice, projections, bootstrap, zone, headline=None, lists=True):
+    """`lists` spells out the lineups, for when there are no pictures."""
     players = {p["id"]: p for p in bootstrap["elements"]}
     clubs = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
     position = {p: x["element_type"] for p, x in players.items()}
@@ -412,7 +463,8 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
             rows.append(f"{name(p)}{mark} · {detail(p)}")
     rows.append("<b>Banco, en orden</b>")
     rows += [f"{name(p)} · {detail(p)}" for p in mine.bench]
-    blocks.append(rows)
+    if lists:
+        blocks.append(rows)
 
     c = projections[mine.captain]
     reasons = [f"Capitán {name(mine.captain)}: {number(c.points)} pts esperados, "
@@ -437,20 +489,21 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
     if rows := venue_block(advice, projections, name):
         blocks.append(rows)
     if advice.plan:
-        blocks.append(transfer_block(advice, name, detail, grouped))
+        blocks.append(transfer_block(advice, name, detail, grouped, lists))
     if advice.chips or advice.active_chip:
         blocks.append(chip_block(advice, name))
 
     if advice.rival_estimate:
         real, guess = advice.rival_last, advice.rival_estimate
-        blocks.append([f"🔴 <b>Rival en la fecha {advice.gameweek - 1} "
-                       f"({real.formation(position)})</b>", *grouped(real),
-                       "Banco: " + ", ".join(name(p) for p in real.bench)])
+        if lists:
+            blocks.append([f"🔴 <b>Rival en la fecha {advice.gameweek - 1} "
+                           f"({real.formation(position)})</b>", *grouped(real),
+                           "Banco: " + ", ".join(name(p) for p in real.bench)])
         rows = ["🔮 <b>Rival estimado para esta fecha</b>"]
         if advice.rival_seen:
             seen = datetime.fromisoformat(advice.rival_seen).astimezone(ZoneInfo(zone))
             rows = [f"📸 <b>Rival según tu captura ({DAYS[seen.weekday()]} {seen:%d/%m %H:%M}, "
-                    "puede cambiar)</b>", *grouped(guess)]
+                    "puede cambiar)</b>", *(grouped(guess) if lists else [])]
             if guess.chip:
                 rows.append(f"Activó {CHIP_NAMES[guess.chip]}")
         ins = [name(p) for p in guess.starters if p not in real.starters]
@@ -477,7 +530,7 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
     form = "el formulario"
     if repo := os.environ.get("GITHUB_REPOSITORY"):
         form = (f'<a href="https://github.com/{repo}/actions/workflows/pending.yml">'
-                "el formulario</a>")
+                "el formulario</a> (tocá <b>Run workflow</b>)")
     if os.environ.get("BOT_ENABLED") == "true":
         form = f"una captura de tu equipo o {form}"
     if advice.pending or advice.active_chip:
@@ -523,15 +576,14 @@ def main(argv=None, now=None):
     current = snapshot(advice, projections)
     final = slot == FINAL_SLOT and "snapshot" in state
     unchanged = final and state["snapshot"] == current
-    text = build_message(advice, projections, bootstrap, config["timezone"],
-                         "Cambio de último momento" if final and not unchanged else None)
     if args.preview:
-        print(text)
+        print(build_message(advice, projections, bootstrap, config["timezone"]))
         return
     if unchanged and not args.force:
         print("Nothing important changed since the last notice.")
     else:
-        send(text)
+        send_advice(advice, projections, bootstrap, config["timezone"],
+                    "Cambio de último momento" if final and not unchanged else None)
         print(f"Advice sent: gameweek {event['id']}, {hours:.1f} h before the deadline.")
     STATE.write_text(json.dumps({"deadline": event["deadline_time"],
                                  "slot": slot or state.get("slot"),

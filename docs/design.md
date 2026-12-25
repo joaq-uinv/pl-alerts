@@ -91,4 +91,8 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
 - All workflows share one queue, so messages are answered in order and none is dropped.
 - State lives in `bot_state.json` and `captures.json`, committed like the rest.
 
+- Lineups are drawn with Pillow on the runner, with the shirts FPL serves. If a picture cannot be
+  drawn or sent, the text spells out the lineups instead, so the advice always arrives.
+- `/probar` and the chat share `whatif.py`, so both give the same numbers.
+
 **Out of scope:** changing the team in FPL, voice messages, Bench Boost and Free Hit for the user.

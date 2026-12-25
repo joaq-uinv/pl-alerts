@@ -17,8 +17,10 @@ import claude
 import journal
 import lineup as lu
 import pending as pd
+import pitch
 import screenshot
-from clients import GameUpdating, download, fetch, send, telegram
+import whatif
+from clients import GameUpdating, download, fetch, send, send_photo, telegram
 from market import HIT_COST
 from names import Rejected
 
@@ -32,7 +34,12 @@ HELP = """👋 Mandame:
 • Una <b>captura de tu equipo</b>: la leo, la confirmás y te digo tus chances.
 • Una <b>captura de tu rival</b>, con la palabra "rival": recalculo con su formación.
 • Una <b>pregunta</b>, por ejemplo "¿y si pongo a Rogers?".
-• /consejo para ver el consejo actual. No gasta."""
+Todo eso usa Claude y necesita créditos.
+
+Gratis:
+• /consejo: el consejo actual, con las formaciones en imagen.
+• /probar Silva por Calafiori: cómo cambian tus chances. Primero va el que entra. \
+Podés probar varios cambios separados por comas, transferencias y "capitán Groß"."""
 
 
 class Game:
@@ -59,6 +66,7 @@ class Game:
             cp.load(self.deadline) if with_captures else None)
 
     def message(self, advice, projections):
+        """The advice as text only, with the lineups spelled out."""
         return advisor.build_message(advice, projections, self.bootstrap, self.config["timezone"])
 
     def opponents(self):
@@ -76,15 +84,6 @@ def number(x):
     return advisor.number(x)
 
 
-def show_lineup(line, game):
-    rows = []
-    for n, name in advisor.LINES:
-        who = [game.names[p] + (" (C)" if p == line.captain else " (V)" if p == line.vice else "")
-               for p in line.starters if game.position[p] == n]
-        rows.append(f"{name}: {', '.join(who)}")
-    return [*rows, "Banco: " + ", ".join(game.names[p] for p in line.bench)]
-
-
 def read_capture(update, state, budget):
     """A new screenshot, or a correction to the last one: show what was read and ask."""
     game = Game()
@@ -97,7 +96,7 @@ def read_capture(update, state, budget):
               "at": datetime.now(timezone.utc).isoformat()}
     state["draft"] = draft       # kept even if the reading fails, so it can be corrected
 
-    advice, _ = game.advise(with_captures=False)
+    advice, projections = game.advise(with_captures=False)
     last = advice.my_last.starters + advice.my_last.bench
     squads = {"me": set(last) | set(advice.mine.starters + advice.mine.bench)}
     if advice.rival_last:
@@ -117,15 +116,18 @@ def read_capture(update, state, budget):
     before = last if owner == "me" else advice.rival_last.starters + advice.rival_last.bench
     moves = screenshot.moves_between(before, line.starters + line.bench, game.position)
     rows = [f"📸 Leí <b>{escape(whose, quote=False)}</b> para la fecha {game.event['id']}: "
-            f"{line.formation(game.position)}", *show_lineup(line, game), ""]
+            f"{line.formation(game.position)}, capitán {game.names[line.captain]}, "
+            f"vice {game.names[line.vice]}"]
     rows += [f"Sale {game.names[a]}, entra {game.names[b]}" for a, b in moves] or [
         "Sin transferencias"]
     rows.append(f"Chip: {advisor.CHIP_NAMES[line.chip]}" if line.chip else "Sin chip")
     state["draft"] |= {"waiting": "answer", "owner": owner, "moves": moves,
                        "lineup": {"starters": line.starters, "bench": line.bench,
                                   "captain": line.captain, "vice": line.vice, "chip": line.chip}}
-    send("\n".join([*rows, "", "¿Está bien?"]),
-         [("✅ Sí", f"yes:{draft['id']}"), ("✏️ Corregir", f"fix:{draft['id']}")])
+    picture = pitch.draw_lineup(line, projections, game.bootstrap, "Lo que leí",
+                                line.formation(game.position), marked={b for _, b in moves})
+    send_photo(picture, "\n".join([*rows, "", "¿Está bien?"]),
+               [("✅ Sí", f"yes:{draft['id']}"), ("✏️ Corregir", f"fix:{draft['id']}")])
 
 
 def verdict_mine(game):
@@ -218,10 +220,53 @@ def answer(update, state, budget):
     send(escape(text, quote=False))
 
 
+def try_out(text):
+    """The /probar command: the same sums as the chat, without Claude."""
+    game = Game()
+    advice, projections = game.advise()
+    changes = whatif.parse(text, advice, game.bootstrap)
+    o, names = whatif.try_changes(advice, **changes), game.names
+    rows = ["🧪 <b>Tu prueba</b>"]
+    rows += [f"Comprás a {names[b]} y vendés a {names[a]}" for a, b in o.moves]
+    rows += [f"Entra {names[a]} por {names[b]}" for a, b in zip(changes["start"], changes["bench"])]
+    if changes["captain"]:
+        rows.append(f"Capitán: {names[changes['captain']]}")
+    if o.money < 0:
+        rows.append(f"⚠️ No te alcanza: faltan {advisor.million(-o.money)}.")
+    if o.crowded:
+        clubs = {t["id"]: t["short_name"] for t in game.bootstrap["teams"]}
+        rows.append(f"⚠️ Tendrías más de 3 jugadores de {', '.join(clubs[c] for c in o.crowded)}.")
+    rows.append("")
+    subtitle = o.after.formation(game.position)
+    if o.after_odds:
+        old, new = o.before_odds, o.after_odds
+        change = new.win - old.win
+        verdict = "casi igual" if abs(change) < 0.02 else "mejor" if change > 0 else "peor"
+        source = "la formación que me mandaste" if advice.saved else "la que te recomiendo"
+        rows += [f"Ganar: {old.win:.0%} → <b>{new.win:.0%}</b> ({verdict})",
+                 f"Puntos esperados: {number(old.mine)} → {number(new.mine)}",
+                 f"Comparo con {source}."]
+        subtitle += f" · {number(new.mine)} pts esperados · ganar {new.win:.0%}"
+        if o.best_odds.win - new.win >= 0.01:
+            rows.append(f"Con ese plantel, mi mejor formación llega a {o.best_odds.win:.0%}.")
+    else:
+        rows.append("Esta fecha no tenés rival, así que no hay probabilidad para calcular.")
+    if o.moves:
+        rows.append(f"En {len(advice.weeks)} fechas: {o.gain:+.1f} pts".replace(".", ",")
+                    + (f", con un hit de −{HIT_COST * o.paid_hits} ya descontado"
+                       if o.paid_hits else "") + ".")
+        if o.possible:
+            rows.append(f"Te quedarían {advisor.million(o.money)}.")
+    marked = {b for _, b in o.moves} | set(changes["start"])
+    send_photo(pitch.draw_lineup(o.after, projections, game.bootstrap, "Tu prueba", subtitle,
+                                 note="En amarillo, los que entran.", marked=marked),
+               "\n".join(rows))
+
+
 def current_advice():
     game = Game()
     advice, projections = game.advise()
-    send(game.message(advice, projections))
+    advisor.send_advice(advice, projections, game.bootstrap, game.config["timezone"])
     journal.record(advisor.season_name(game.bootstrap["events"]), advice)
 
 
@@ -241,6 +286,8 @@ def handle(update, state):
         read_capture(update, state, budget)
     elif text.startswith("/consejo"):
         current_advice()
+    elif text.startswith("/probar"):
+        try_out(text.removeprefix("/probar"))
     elif text.startswith("/"):
         send(HELP)
     elif correcting(state):
@@ -268,8 +315,8 @@ def main():
         send("⚠️ La clave de la API de Claude no funciona. Revisá ANTHROPIC_API_KEY en GitHub.")
         failed = e
     except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
-        send("⚠️ No pude consultar a Claude. Puede ser saldo agotado o una caída: "
-             "probá de nuevo en unos minutos.")
+        send("⚠️ No pude consultar a Claude: puede faltar saldo o haber una caída. "
+             "/consejo y /probar no lo necesitan.")
         failed = e
     except (Exception, SystemExit) as e:
         send("⚠️ Algo falló y no pude responderte. Quedó registrado en GitHub Actions.")
