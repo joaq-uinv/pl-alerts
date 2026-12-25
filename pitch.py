@@ -40,6 +40,13 @@ def shirt(code):
     return image
 
 
+def drawable(text):
+    """The text without emoji and other characters the font would show as empty boxes."""
+    face = font(24)
+    missing = bytes(face.getmask("\uffff"))
+    return " ".join("".join(c for c in text if bytes(face.getmask(c)) != missing).split())
+
+
 def fit(draw, text, width, size, bold=False):
     """The largest font up to `size` in which the text fits."""
     while size > 16 and draw.textlength(text, font(size, bold)) > width:
@@ -130,6 +137,7 @@ def _pitch(bottom):
 
 
 def _banner(image, draw, title, subtitle):
+    title, subtitle = drawable(title), drawable(subtitle)
     left, right = Image.new("RGB", (1, 1), "#04e6ff"), Image.new("RGB", (1, 1), "#6a7bff")
     strip = Image.new("RGB", (2, 1))
     strip.paste(left, (0, 0))
