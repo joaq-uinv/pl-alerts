@@ -25,6 +25,7 @@ class Projection:
     availability: float = 1.0
     xgi90: float = 0.0
     fixtures: list = field(default_factory=list)   # (rival club id, is_home, fdr)
+    banned: bool = False          # on loan and facing their parent club
 
 
 def availability(player):
@@ -158,8 +159,8 @@ def project(bootstrap, fixtures, lives, gameweek, use_availability=True, venue_f
                 + share * conceded / 2 * scoring["goals_conceded"][position] * 0.75
             )
         # The ban is for one gameweek, so it does not lower the availability, which can carry over.
-        plays = 0.0 if loan_ban(player, gameweek) else available
-        result[pid] = Projection(points * plays, minutes * plays, available,
-                                 rate["expected_goals"] + rate["expected_assists"],
-                                 schedule[player["team"]])
+        banned = loan_ban(player, gameweek)
+        result[pid] = Projection(0.0 if banned else points * available, minutes * available,
+                                 available, rate["expected_goals"] + rate["expected_assists"],
+                                 schedule[player["team"]], banned)
     return result

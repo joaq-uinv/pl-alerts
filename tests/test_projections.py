@@ -78,6 +78,7 @@ def test_a_loanee_scores_nothing_only_against_their_club(world):
     normal = project(bootstrap, fixtures, lives, 4)[1].points
     bootstrap["elements"][0]["scout_risks"] = [{"property": "loan_ineligible", "gameweek": 3}]
     banned = project(bootstrap, fixtures, lives, 3)[1]
-    assert (banned.points, banned.minutes, banned.availability) == (0, 0, 1)
+    assert banned.points == 0 and banned.banned
+    assert banned.minutes > 0 and banned.availability == 1      # still worth buying for later
     assert project(bootstrap, fixtures, lives, 3, False)[1].points == 0
     assert project(bootstrap, fixtures, lives, 4)[1].points == normal > 0
