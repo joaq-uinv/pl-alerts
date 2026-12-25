@@ -8,6 +8,9 @@ best odds against that gameweek's rival, transfers worth making over the next fi
 when to play Triple Captain and Wildcard, and the rival's last lineup with a guess at the next.
 Messages are in Spanish.
 
+The Telegram bot also listens: it reads screenshots of your team or your rival's, and answers
+questions such as "¿y si pongo a Rogers?" with the advisor's own numbers.
+
 ## Setup
 
 1. In Telegram, message **@BotFather**, send `/newbot` and save the token.
@@ -34,6 +37,29 @@ Once a gameweek's data is confirmed, a review compares the advice with what real
 
     {"never_sell": ["Haaland"], "never_buy": ["Silva (BOU)"], "avoid_clubs": ["TOT"]}
 
+## Setting up the bot
+
+Telegram sends each message to a small Cloudflare worker, which starts the **Telegram Bot**
+workflow here. Claude reads the message; the projections and odds always come from this code.
+
+1. **Claude**: create an API key in the [Claude Console](https://platform.claude.com/) and buy
+   some credit, with auto-reload off so it can never spend more. Claude Opus 5.6 requires
+   Anthropic to retain the data for 30 days.
+2. **GitHub**: create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
+   for this repository only, with **Actions: Read and write** and nothing else.
+3. **Cloudflare**: create a free account and open **Workers & Pages** once, so that it gives you
+   a `workers.dev` address. Copy the **Account ID** shown there. Then, in **My Profile → API
+   Tokens**, create a token with the **Edit Cloudflare Workers** template.
+4. In this repo's **Settings → Secrets and variables → Actions**, create `ANTHROPIC_API_KEY`,
+   `BOT_GITHUB_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
+5. Run **Actions → Set Up Telegram Bot**. The bot writes to you when it is ready.
+
+Run it again if you change the worker, the Telegram token or the GitHub token, which expires.
+The Cloudflare token is only used there, so you can delete it afterwards.
+
+`monthly_budget_usd` in `config.json` is the bot's own estimated cap on Claude's cost. `/consejo`
+does not use Claude, so it always works.
+
 ## Local usage
 
     python3 alerts.py --preview   # print the message without sending it
@@ -42,11 +68,15 @@ Once a gameweek's data is confirmed, a review compares the advice with what real
     python3 review.py --preview   # print the review without sending it
     python3 backtest.py DATA_DIR  # replay past gameweeks (see the file for the data it needs)
     python3 backtest_transfers.py DATA_DIR  # the same for transfers and Wildcard
+    pip install -r requirements-bot.txt pytest
     python3 -m pytest             # run the tests
+    node --test worker/worker.test.mjs  # run the worker's tests
 
 ## Good to know
 
 - The advisor sees the squad from the last locked gameweek plus the transfers recorded by hand.
+- Confirmed screenshots expire at the deadline, and your rival can still change their team.
+- Each message to the bot uses about one minute of GitHub Actions.
 - GitHub can delay scheduled runs, so notice times are approximate.
 - The FPL API is undocumented, and some assists may differ from the official ones.
 - In public repos, GitHub pauses scheduled workflows after 60 days without activity.

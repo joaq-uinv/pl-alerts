@@ -14,12 +14,14 @@ from html import escape
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import captures as cp
 import chips as ch
 import journal
 import lineup as lu
 import market as mk
 import pending as pd
 import planner
+import venue
 from alerts import season_name
 from clients import GameUpdating, fetch, send
 from names import find_clubs, find_players
@@ -35,7 +37,8 @@ SLOTS = (48, 24, 4)
 FINAL_SLOT = 4
 PLAYABLE = 0.5
 DAYS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
-CHIP_NAMES = {"3xc": "Triple Captain", "wildcard": "Wildcard"}
+CHIP_NAMES = {"3xc": "Triple Captain", "wildcard": "Wildcard", "bboost": "Bench Boost",
+              "freehit": "Free Hit"}
 LINES = ((1, "ARQ"), (2, "DEF"), (3, "MED"), (4, "DEL"))
 
 
@@ -61,6 +64,11 @@ class Advice:
     pending: list = field(default_factory=list)   # transfers the user already made
     pending_hits: int = 0
     active_chip: str | None = None                # chip the user already activated
+    weeks: list = field(default_factory=list)
+    splits: dict = field(default_factory=dict)    # player -> {is_home: venue.Split}
+    rival_seen: str | None = None                 # when the rival's lineup was captured
+    saved: lu.Lineup | None = None                # the user's own lineup, from a capture
+    saved_odds: lu.Odds | None = None
 
 
 def due_slot(hours_left, last_sent):
@@ -122,7 +130,8 @@ def read_preferences(preferences, bootstrap):
     return players("never_sell"), never_buy, unknown
 
 
-def advise(bootstrap, event, config, preferences, pending):
+def advise(bootstrap, event, config, preferences, pending, captures=None):
+    captures = captures or {}
     gameweek, me = event["id"], config["manager_id"]
     if gameweek == 1:
         raise SystemExit("No squads are public before gameweek 1.")
@@ -168,6 +177,8 @@ def advise(bootstrap, event, config, preferences, pending):
             n, points[n],
             lu.estimate_rival(kept(rival[0]), position, points[n], can_play) if rival else None,
             rival[1] if rival else None))
+    if rivals[gameweek] and "rival" in captures:
+        weeks[0].rival = cp.lineup(captures["rival"])
 
     my_last, now = kept(me), points[gameweek]
     owned = my_last.starters + my_last.bench
@@ -186,6 +197,16 @@ def advise(bootstrap, event, config, preferences, pending):
         estimate, lu.match_odds(mine, estimate, now, mk.HIT_COST * spent_hits, captain)
         if rival else None)
     advice.pending, advice.pending_hits, advice.active_chip = made, spent_hits, active
+    advice.weeks, advice.splits = weeks, venue.splits(bootstrap, fixtures, lives, gameweek)
+    if rival and "rival" in captures:
+        advice.rival_seen = captures["rival"]["at"]
+    if "mine" in captures:
+        saved = cp.lineup(captures["mine"])
+        if set(saved.starters + saved.bench) == set(squad):     # else it is out of date
+            advice.saved = saved
+            if rival:
+                advice.saved_odds = lu.match_odds(saved, estimate, now,
+                                                  mk.HIT_COST * spent_hits, captain)
 
     never_sell, never_buy, advice.unknown = read_preferences(preferences, bootstrap)
     price = {p: x["now_cost"] for p, x in players.items()}
@@ -288,6 +309,29 @@ def transfer_block(advice, name, detail, grouped):
     return rows + grouped(advice.plan_lineup)
 
 
+def venue_block(advice, projections, name):
+    """Players about to play at the venue where they usually do much worse."""
+    def decimal(x):
+        return f"{x:.2f}".replace(".", ",")
+
+    rows = []
+    for whose, line in (("", advice.mine), (" (rival)", advice.rival_estimate)):
+        for p in line.starters + (line.bench if line is advice.mine else []) if line else []:
+            split = advice.splits.get(p)
+            better = venue.notable(split) if split else None
+            homes = {home for _, home, _ in projections[p].fixtures}
+            if better is None or homes != {not better}:
+                continue
+            here, there = split[not better], split[better]
+            where, other = ("visitante", "local") if better else ("local", "visitante")
+            rows.append(f"{name(p)}{whose} juega de {where}: {decimal(here.xgi90)} xG+xA por 90' "
+                        f"y {number(here.average)} pts, contra {decimal(there.xgi90)} y "
+                        f"{number(there.average)} de {other}")
+    rows = list(dict.fromkeys(rows))
+    return ["🏟️ <b>Local y visitante</b>", *rows,
+            "Es solo un dato: son pocos partidos y no cambia el consejo."] if rows else []
+
+
 def chip_block(advice, name):
     rows = ["🃏 <b>Chips</b>"]
     if advice.active_chip:
@@ -354,7 +398,10 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
     if advice.odds:
         o = advice.odds
         head.append(f"📊 Ganar {o.win:.0%} · empatar {o.draw:.0%} · perder {o.loss:.0%}")
-        head.append(f"Pronóstico: {number(o.mine)} a {number(o.rival)} (rival estimado)")
+        source = "según tu captura" if advice.rival_seen else "estimado"
+        head.append(f"Pronóstico: {number(o.mine)} a {number(o.rival)} (rival {source})")
+    if advice.saved_odds:
+        head.append(f"Con la formación que me mandaste: ganar {advice.saved_odds.win:.0%}")
     blocks = [head]
 
     rows = [f"🟢 <b>Tu equipo ({mine.formation(position)})</b>"]
@@ -387,6 +434,8 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
         reasons.append("Los titulares son los mismos que la fecha pasada.")
     blocks.append(["💡 <b>Por qué</b>", *reasons])
 
+    if rows := venue_block(advice, projections, name):
+        blocks.append(rows)
     if advice.plan:
         blocks.append(transfer_block(advice, name, detail, grouped))
     if advice.chips or advice.active_chip:
@@ -398,6 +447,12 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
                        f"({real.formation(position)})</b>", *grouped(real),
                        "Banco: " + ", ".join(name(p) for p in real.bench)])
         rows = ["🔮 <b>Rival estimado para esta fecha</b>"]
+        if advice.rival_seen:
+            seen = datetime.fromisoformat(advice.rival_seen).astimezone(ZoneInfo(zone))
+            rows = [f"📸 <b>Rival según tu captura ({DAYS[seen.weekday()]} {seen:%d/%m %H:%M}, "
+                    "puede cambiar)</b>", *grouped(guess)]
+            if guess.chip:
+                rows.append(f"Activó {CHIP_NAMES[guess.chip]}")
         ins = [name(p) for p in guess.starters if p not in real.starters]
         outs = [name(p) + doubt(p) for p in real.starters if p not in guess.starters]
         if ins or outs:
@@ -423,6 +478,8 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
     if repo := os.environ.get("GITHUB_REPOSITORY"):
         form = (f'<a href="https://github.com/{repo}/actions/workflows/pending.yml">'
                 "el formulario</a>")
+    if os.environ.get("BOT_ENABLED") == "true":
+        form = f"una captura de tu equipo o {form}"
     if advice.pending or advice.active_chip:
         rows = ["✍️ <b>Cambios que cargaste</b>"]
         rows += [f"Sale {name(out)}, entra {name(into)}" for out, into in advice.pending]
@@ -430,10 +487,10 @@ def build_message(advice, projections, bootstrap, zone, headline=None):
             rows.append(f"Hit de −{mk.HIT_COST * advice.pending_hits}, ya descontado.")
         if advice.market and advice.market.bank < 0:
             rows.append("⚠️ Según los precios de hoy no te alcanzaba: revisá si está bien cargado.")
-        blocks.append([*rows, f"Si hacés más, usá {form}."])
+        blocks.append([*rows, f"Si hacés más, cargalos con {form}."])
     else:
         blocks.append([f"ℹ️ Usa tu plantel de la fecha {advice.gameweek - 1}. "
-                       f"Si ya hiciste cambios, cargalos en {form}."])
+                       f"Si ya hiciste cambios, cargalos con {form}."])
     return "\n\n".join("\n".join(b) for b in blocks)
 
 
@@ -461,7 +518,8 @@ def main(argv=None, now=None):
     config = json.loads(CONFIG.read_text())
     preferences = json.loads(PREFERENCES.read_text())
     advice, projections = advise(bootstrap, event, config, preferences,
-                                 pd.load(event["deadline_time"]))
+                                 pd.load(event["deadline_time"]),
+                                 cp.load(event["deadline_time"]))
     current = snapshot(advice, projections)
     final = slot == FINAL_SLOT and "snapshot" in state
     unchanged = final and state["snapshot"] == current

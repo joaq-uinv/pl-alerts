@@ -92,8 +92,11 @@ def _playing_time(rows, latest):
     return (any_ / total, sixty / total, minutes / total) if total else (0.0, 0.0, 0.0)
 
 
-def project(bootstrap, fixtures, lives, gameweek, use_availability=True):
-    """{player id: Projection} for a gameweek, using only earlier gameweeks' stats."""
+def project(bootstrap, fixtures, lives, gameweek, use_availability=True, venue_factors=None):
+    """{player id: Projection} for a gameweek, using only earlier gameweeks' stats.
+
+    `venue_factors` applies each player's own home and away record; see venue.py.
+    """
     scoring = bootstrap["game_config"]["scoring"]
     players = {p["id"]: p for p in bootstrap["elements"]}
     history = {pid: rows for pid, rows in match_history(lives, fixtures, gameweek).items()
@@ -133,6 +136,8 @@ def project(bootstrap, fixtures, lives, gameweek, use_availability=True):
         points = 0.0
         for _, home, fdr in schedule[player["team"]]:
             attack = FDR_ATTACK[fdr] * (HOME_ATTACK if home else AWAY_ATTACK)
+            if venue_factors and pid in venue_factors:
+                attack *= venue_factors[pid][home]
             conceded = club_xgc[player["team"]] / FDR_ATTACK[fdr]
             conceded *= AWAY_ATTACK if home else HOME_ATTACK
             points += (

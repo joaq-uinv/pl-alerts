@@ -4,13 +4,17 @@ Usage: python review.py [--preview]
 """
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
+from statistics import mean
 
 import journal
 import lineup as lu
+import venue
 from advisor import CONFIG, find_rival
 from alerts import latest_gameweek, season_name
 from clients import GameUpdating, fetch, send
+from projections import project
 
 
 def result(mine, rival):
@@ -40,6 +44,32 @@ def assess(entry, picks, position, stats):
             "lineup": points(entry["lineup"], chip) - cost,
             "full": points(entry["full"], "3xc" if entry["chip"] == "3xc" else chip)
             - lu.HIT_COST * entry["hits"]}
+
+
+def measure_venue(bootstrap, gameweek, league):
+    """Average real points of the league's squads, lined up without and with venue factors.
+
+    The version with factors only runs here, until it proves better than the current one.
+    """
+    managers = [r["entry"] for r in
+                fetch(f"leagues-h2h/{league}/standings/")["standings"]["results"] if r["entry"]]
+    with ThreadPoolExecutor(6) as pool:
+        fixtures = pool.submit(fetch, "fixtures/")
+        weeks = range(1, gameweek + 1)
+        lives = dict(zip(weeks, pool.map(lambda n: fetch(f"event/{n}/live/"), weeks)))
+        squads = [[p["element"] for p in x["picks"]] for x in pool.map(
+            lambda m: fetch(f"entry/{m}/event/{gameweek}/picks/"), managers)]
+    fixtures = fixtures.result()
+    position = {p["id"]: p["element_type"] for p in bootstrap["elements"]}
+    stats = {e["id"]: e["stats"] for e in lives[gameweek]["elements"]}
+    factors = venue.factors(venue.splits(bootstrap, fixtures, lives, gameweek))
+    result = {}
+    for name, f in (("normal", None), ("venue", factors)):
+        points = {p: x.points for p, x in
+                  project(bootstrap, fixtures, lives, gameweek, False, f).items()}
+        result[name] = round(mean(lu.score(lu.top_lineup(s, position, points), position, stats)
+                                  for s in squads), 2)
+    return result
 
 
 def build_message(gameweek, entry, outcome, log, names):
@@ -72,6 +102,12 @@ def build_message(gameweek, entry, outcome, log, names):
     rows += ["", f"<b>Acumulado en {len(done)} {'fecha' if len(done) == 1 else 'fechas'}</b>",
              f"Vos {real} · solo alineación {line} ({line - real:+d}) · "
              f"consejo completo {full} ({full - real:+d})"]
+    trials = [e["venue"] for e in log["gameweeks"].values() if "venue" in e]
+    if trials:
+        gain = f"{mean(t['venue'] - t['normal'] for t in trials):+.1f}".replace(".", ",")
+        rows += ["", f"🧪 Versión con local y visitante, en prueba: {gain} puntos por fecha "
+                     f"({len(trials)} {'medida' if len(trials) == 1 else 'medidas'}, "
+                     "con los equipos de tu liga). No cambia los consejos."]
     return "\n".join(rows)
 
 
@@ -102,6 +138,7 @@ def main(argv=None):
                             if rival else None)
         outcome["rival_name"] = rival[1] if rival else None
         entry["outcome"] = outcome
+        entry["venue"] = measure_venue(bootstrap, n, config["league_id"])
         text = build_message(n, entry, outcome, log, names)
         if args.preview:
             print(text)
