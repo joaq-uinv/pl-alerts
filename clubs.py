@@ -128,7 +128,7 @@ def messages(bootstrap, fixtures, lives, gameweek):
                 last[club].append(match)
     squad = defaultdict(list)
     for p in bootstrap["elements"]:
-        if p["id"] in outputs:
+        if p["id"] in outputs and p.get("status") != "u":      # "u" has left the club
             squad[p["team"]].append(p)
 
     def main_players(club):

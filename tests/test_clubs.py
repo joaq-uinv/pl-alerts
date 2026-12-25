@@ -75,3 +75,9 @@ def test_a_player_needs_minutes_at_both_venues_and_a_clear_gap():
     assert verdict((1, 0, 720), (6, 2, 720)) == "mejor de visitante"
     assert verdict((3, 1, 720), (3, 0, 720)) == "parejo"
     assert verdict((6, 2, 720), (0, 0, 200)) == "pocos minutos"
+
+
+def test_players_who_left_are_not_main_players():
+    gone = [{**p, "status": "u" if p["id"] == 10 else "a"} for p in BASE["elements"]]
+    text = clubs.messages({**BASE, "elements": gone}, FIXTURES, LIVES, 2)[0]
+    assert "• Eleven" in text and "• Ten" not in text and "4 goles" in text
