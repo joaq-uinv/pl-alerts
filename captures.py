@@ -20,5 +20,11 @@ def save(deadline, owner, line, at):
     FILE.write_text(json.dumps(state) + "\n")
 
 
+def forget(deadline, owner):
+    state = load(deadline)
+    if state.pop(owner, None):
+        FILE.write_text(json.dumps(state) + "\n")
+
+
 def lineup(entry):
     return Lineup(**{k: entry[k] for k in ("starters", "bench", "captain", "vice", "chip")})

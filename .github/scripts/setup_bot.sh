@@ -36,8 +36,6 @@ telegram() {
 }
 jq -n --arg url "$url" '{url: $url, secret_token: env.WEBHOOK_SECRET, drop_pending_updates: true,
   max_connections: 1, allowed_updates: ["message", "callback_query"]}' | telegram setWebhook
-jq -n '{commands: [{command: "consejo", description: "Ver el consejo actual"},
-                   {command: "ayuda", description: "Qué puedo hacer"}]}' | telegram setMyCommands
 jq -n '{chat_id: env.TELEGRAM_CHAT_ID, text: "✅ Ya te escucho. Mandame /ayuda para empezar."}' \
   | telegram sendMessage
 echo "Done: $url"

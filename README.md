@@ -6,7 +6,7 @@ teams with most goals scored, teams with most goals conceded, goals, assists and
 Before each deadline, the H2H advisor sends the lineup, captain and bench order that give the
 best odds against that gameweek's rival, transfers worth making over the next five gameweeks,
 when to play Triple Captain and Wildcard, and the rival's last lineup with a guess at the next.
-Messages are in Spanish.
+Messages are in Spanish, and the lineups come as pictures.
 
 The Telegram bot also listens: it reads screenshots of your team or your rival's, and answers
 questions such as "¿y si pongo a Rogers?" with the advisor's own numbers.
@@ -26,9 +26,10 @@ The **H2H Advisor** workflow runs hourly. It sends advice about 48 h and 24 h be
 deadline, and again about 3 h before if the lineup, captain or a player's availability changed.
 Set the manager, league and time zone in `config.json`.
 
-Transfers made for the next gameweek are not public. Record them in **Actions → Pending
-Transfers → Run workflow** and the updated advice arrives by Telegram. Accents do not matter;
-if two players share a name, write `Silva (BOU)`. Records add up and expire at the deadline.
+Transfers made for the next gameweek are not public. Tell the bot with
+`/hice De Cuyper por Vuskovic` and it sends the updated advice. Accents do not matter; if two
+players share a name, write `Silva (BOU)`. Records add up and expire at the deadline, and
+`/deshacer` clears them.
 
 Once a gameweek's data is confirmed, a review compares the advice with what really happened.
 
@@ -48,8 +49,8 @@ workflow here. Claude reads the message; the projections and odds always come fr
 2. **GitHub**: create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
    for this repository only, with **Actions: Read and write** and nothing else.
 3. **Cloudflare**: create a free account and open **Workers & Pages** once, so that it gives you
-   a `workers.dev` address. Copy the **Account ID** shown there. Then, in **My Profile → API
-   Tokens**, create a token with the **Edit Cloudflare Workers** template.
+   a `workers.dev` address. Copy the **Account ID** shown there. Then, in **Account API
+   tokens**, create a token with the **Edit Cloudflare Workers** permissions.
 4. In this repo's **Settings → Secrets and variables → Actions**, create `ANTHROPIC_API_KEY`,
    `BOT_GITHUB_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 5. Run **Actions → Set Up Telegram Bot**. The bot writes to you when it is ready.
@@ -57,11 +58,17 @@ workflow here. Claude reads the message; the projections and odds always come fr
 Run it again if you change the worker, the Telegram token or the GitHub token, which expires.
 The Cloudflare token is only used there, so you can delete it afterwards.
 
-`monthly_budget_usd` in `config.json` is the bot's own estimated cap on Claude's cost. `/consejo`
-does not use Claude, so it always works.
+`monthly_budget_usd` in `config.json` is the bot's own estimated cap on Claude's cost. These
+commands do not use Claude, so they work without credit:
+
+- `/consejo`: the current advice, with a picture of each lineup.
+- `/probar Silva por Calafiori, capitán Groß`: how your odds change. The player coming in goes
+  first; if he is not in your squad, it counts as a transfer.
+- `/hice` and `/deshacer`: record what you already did in FPL, or forget it.
 
 ## Local usage
 
+    pip install -r requirements.txt  # Pillow, to draw the lineups
     python3 alerts.py --preview   # print the message without sending it
     python3 alerts.py --force     # send it even if already notified
     python3 advisor.py --preview  # print the advice without sending it

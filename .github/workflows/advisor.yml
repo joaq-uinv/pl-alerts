@@ -21,11 +21,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -q -r requirements.txt
       - name: Send lineup advice if a notice is due
         run: python3 advisor.py ${{ inputs.force && '--force' || '' }}
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          BOT_ENABLED: ${{ secrets.ANTHROPIC_API_KEY != '' }}
       - name: Save the last notice sent
         run: bash .github/scripts/save.sh "Record last advisor notice" advisor_state.json advice_log.json

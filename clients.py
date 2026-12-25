@@ -3,6 +3,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+import uuid
 
 API = "https://fantasy.premierleague.com/api/"
 
@@ -22,10 +23,22 @@ def fetch(path):
         raise
 
 
-def telegram(method, **payload):
+def telegram(method, files=None, **payload):
+    """Call the Bot API. `files` maps names to PNG bytes, for the payload to attach."""
     url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/{method}"
-    request = urllib.request.Request(url, json.dumps(payload).encode(),
-                                     {"Content-Type": "application/json"})
+    body, kind = json.dumps(payload).encode(), "application/json"
+    if files:
+        boundary = uuid.uuid4().hex
+        parts = [(f'name="{k}"', v if isinstance(v, str) else json.dumps(v))
+                 for k, v in payload.items()]
+        parts += [(f'name="{k}"; filename="{k}.png"\r\nContent-Type: image/png', v)
+                  for k, v in files.items()]
+        body = b"".join(
+            f"--{boundary}\r\nContent-Disposition: form-data; {head}\r\n\r\n".encode()
+            + (value.encode() if isinstance(value, str) else value) + b"\r\n"
+            for head, value in parts) + f"--{boundary}--\r\n".encode()
+        kind = f"multipart/form-data; boundary={boundary}"
+    request = urllib.request.Request(url, body, {"Content-Type": kind})
     try:
         with urllib.request.urlopen(request, timeout=30) as r:
             return json.load(r)["result"]
@@ -34,14 +47,27 @@ def telegram(method, **payload):
         raise SystemExit(f"Telegram rejected the message ({e.code}): {detail}") from None
 
 
-def send(text, buttons=None):
+def _keyboard(buttons):
     """`buttons` is a row of (label, data) pairs shown under the message."""
-    extra = {}
-    if buttons:
-        extra["reply_markup"] = {"inline_keyboard": [
-            [{"text": label, "callback_data": data} for label, data in buttons]]}
+    return {"reply_markup": {"inline_keyboard": [
+        [{"text": label, "callback_data": data} for label, data in buttons]]}} if buttons else {}
+
+
+def send(text, buttons=None):
     telegram("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=text,
-             parse_mode="HTML", **extra)
+             parse_mode="HTML", **_keyboard(buttons))
+
+
+def send_photo(png, caption, buttons=None):
+    telegram("sendPhoto", {"photo": png}, chat_id=os.environ["TELEGRAM_CHAT_ID"],
+             caption=caption, parse_mode="HTML", **_keyboard(buttons))
+
+
+def send_album(pictures):
+    """Two to ten PNG images in one message."""
+    files = {f"photo{i}": png for i, png in enumerate(pictures)}
+    telegram("sendMediaGroup", files, chat_id=os.environ["TELEGRAM_CHAT_ID"],
+             media=[{"type": "photo", "media": f"attach://{name}"} for name in files])
 
 
 def download(file_id):

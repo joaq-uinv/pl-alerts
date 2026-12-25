@@ -1,5 +1,3 @@
-import json
-
 import pytest
 
 import pending
@@ -25,23 +23,29 @@ def test_names_ignore_case_and_accents(typed):
     assert find_players(typed, BOOTSTRAP) == {20}
 
 
-def test_pairs_by_position_whatever_the_order():
-    assert pending.pair(["P8", "P13"], ["munoz", "odegaard"], SQUAD, BOOTSTRAP) == [
-        [8, 20], [13, 23]]
+def test_reads_several_transfers_and_a_chip():
+    assert pending.parse("odegaard por P8, Muñoz POR p13\nTriple Captain", SQUAD, BOOTSTRAP) == (
+        [[8, 20], [13, 23]], "3xc")
 
 
-@pytest.mark.parametrize("outs, ins, reason", [
-    (["P8"], [], "misma cantidad"),
-    (["odegaard"], ["munoz"], "no está en tu equipo"),
-    (["P8"], ["P9"], "ya está en tu equipo"),
-    (["P8"], ["Nobody"], "no encontré"),
-    (["P8"], ["silva"], "Silva (C17), Silva (C18)"),
-    (["P8"], ["munoz"], "misma posición"),
-    (["P8", "P8"], ["odegaard", "silva (c17)"], "repetido"),
+def test_a_player_just_bought_can_be_sold():
+    moves, _ = pending.parse("odegaard por P8, silva (c17) por odegaard", SQUAD, BOOTSTRAP)
+    assert pending.merge(moves) == [[8, 21]]
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("", "Contame"),
+    ("P8", "No entendí"),
+    ("munoz por odegaard", "no está en tu equipo"),
+    ("P9 por P8", "ya está en tu equipo"),
+    ("Nobody por P8", "no encontré"),
+    ("silva por P8", "Silva (C17), Silva (C18)"),
+    ("munoz por P8", "misma posición"),
+    ("odegaard por P8, silva (c17) por P8", "no está en tu equipo"),
 ])
-def test_rejects_with_a_clear_reason(outs, ins, reason):
+def test_rejects_with_a_clear_reason(text, reason):
     with pytest.raises(pending.Rejected) as e:
-        pending.pair(outs, ins, SQUAD, BOOTSTRAP)
+        pending.parse(text, SQUAD, BOOTSTRAP)
     assert reason in str(e.value)
 
 
@@ -50,15 +54,8 @@ def test_merge_collapses_chains_and_reversals():
     assert pending.merge([[1, 2], [2, 1]]) == []
 
 
-def test_records_accumulate_clear_and_expire(monkeypatch, tmp_path):
-    (tmp_path / "config.json").write_text('{"manager_id": 1}')
-    monkeypatch.setattr(pending, "ROOT", tmp_path)
+def test_records_expire_with_the_deadline(monkeypatch, tmp_path):
     monkeypatch.setattr(pending, "FILE", tmp_path / "pending.json")
-    picks = {"active_chip": None, "picks": [{"element": p} for p in SQUAD]}
-    monkeypatch.setattr(pending, "fetch", lambda p: BOOTSTRAP if "bootstrap" in p else picks)
-    pending.main(["--out", "P8", "--in", "odegaard"])
-    pending.main(["--out", "odegaard", "--in", "silva (c17)", "--chip", "Triple Captain"])
-    assert pending.load("D17") == {"deadline": "D17", "moves": [[8, 21]], "chip": "3xc"}
-    assert pending.load("D18")["moves"] == []
-    pending.main(["--clear"])
-    assert json.loads(pending.FILE.read_text())["moves"] == []
+    pending.save({"deadline": "D17", "moves": [[8, 21]], "chip": "3xc"})
+    assert pending.load("D17")["moves"] == [[8, 21]]
+    assert pending.load("D18") == {"deadline": "D18", "moves": [], "chip": None}
