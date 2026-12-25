@@ -11,6 +11,7 @@ from pathlib import Path
 import anthropic
 
 import advisor
+import alerts
 import captures as cp
 import chat
 import claude
@@ -43,11 +44,13 @@ Gratis:
 Podés probar varios cambios separados por comas, transferencias y "capitán Groß".
 • /hice De Cuyper por Vuskovic: me contás una transferencia que ya hiciste en FPL y recalculo. \
 También "triple captain" o "wildcard".
+• /goles: equipos más goleadores y goleados, de local y de visitante, y sus jugadores principales.
 • /noticias: lesiones, sanciones y dudas de tu equipo y tu rival. Si algo cambia, te aviso solo.
 • /deshacer: olvido las transferencias, el chip y la formación que me contaste."""
 
 COMMANDS = {"consejo": "Ver el consejo actual", "probar": "Probar cambios sin guardar nada",
-            "hice": "Contar lo que ya hiciste en FPL", "noticias": "Lesiones, sanciones y dudas",
+            "hice": "Contar lo que ya hiciste en FPL", "goles": "Equipos goleadores y goleados",
+            "noticias": "Lesiones, sanciones y dudas",
             "deshacer": "Olvidar lo que me contaste",
             "ayuda": "Qué puedo hacer"}
 
@@ -315,6 +318,12 @@ def forget():
          "En FPL no cambió nada. Con /consejo ves el consejo de nuevo.")
 
 
+def show_goals():
+    for text in alerts.current_messages(fetch("bootstrap-static/")) or [
+            "Todavía no terminó ninguna fecha de esta temporada."]:
+        send(text)
+
+
 def show_news():
     game = Game()
     text, current = news.summary(game.bootstrap, game.event, game.config)
@@ -356,6 +365,8 @@ def handle(update, state):
         try_out(text.removeprefix("/probar"))
     elif text.startswith("/hice"):
         record_done(text.removeprefix("/hice"))
+    elif text.startswith("/goles"):
+        show_goals()
     elif text.startswith("/noticias"):
         show_news()
     elif text.startswith("/deshacer"):

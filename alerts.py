@@ -6,9 +6,11 @@ Environment variables: TELEGRAM_TOKEN and TELEGRAM_CHAT_ID (not needed with --pr
 import argparse
 import json
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
+import clubs
 from clients import GameUpdating, fetch, send
 
 STATE = Path(__file__).with_name("state.json")
@@ -27,7 +29,7 @@ def season_name(events):
 
 def compute(fixtures, gameweek):
     """Per category: (total up to the gameweek, added in the gameweek)."""
-    tables = {c: (Counter(), Counter()) for c in ("scored", "conceded", "goals", "assists", "ga")}
+    tables = {c: (Counter(), Counter()) for c in ("goals", "assists", "ga")}
 
     def add(category, who, amount, event):
         if not amount:
@@ -41,11 +43,6 @@ def compute(fixtures, gameweek):
         n = f["event"]
         if n is None or n > gameweek or not f["finished"]:
             continue
-        home, away = f["team_h"], f["team_a"]
-        add("scored", home, f["team_h_score"], n)
-        add("conceded", away, f["team_h_score"], n)
-        add("scored", away, f["team_a_score"], n)
-        add("conceded", home, f["team_a_score"], n)
         for stat in f["stats"]:
             category = {"goals_scored": "goals", "assists": "assists"}.get(stat["identifier"])
             if category:
@@ -70,21 +67,33 @@ def ranking(total, in_gameweek, names):
     return lines
 
 
-def build_message(base, fixtures, gameweek):
+def build_messages(base, fixtures, lives, gameweek):
+    """The clubs that scored most, the ones that conceded most, and the top players."""
     teams = {t["id"]: t["name"] for t in base["teams"]}
     players = {p["id"]: f"{p['web_name']} ({teams[p['team']]})" for p in base["elements"]}
     tables = compute(fixtures, gameweek)
-    blocks = [f"⚽ <b>Premier League {season_name(base['events'])} – Fin de la fecha {gameweek}</b>\n"
-              "Acumulado de la temporada (+ en esta fecha)"]
+    scored, conceded = clubs.messages(base, fixtures, lives, gameweek)
+    season = season_name(base["events"])
+    heading = f"⚽ <b>Premier League {season} – Fin de la fecha {gameweek}</b>"
+    blocks = [f"Jugadores, hasta la fecha {gameweek} (+ en esa fecha)"]
     for title, category, names in (
-        ("🔥 Equipos más goleadores", "scored", teams),
-        ("🥅 Equipos más goleados", "conceded", teams),
         ("👟 Goles", "goals", players),
         ("🎯 Asistencias", "assists", players),
         ("⭐ Goles + asistencias", "ga", players),
     ):
         blocks.append("\n".join([f"<b>{title}</b>", *ranking(*tables[category], names)]))
-    return "\n\n".join(blocks)
+    return [f"{heading}\n\n{scored}", conceded, "\n\n".join(blocks)]
+
+
+def current_messages(base):
+    """The summary for the latest confirmed gameweek, or nothing before the first one."""
+    gameweek = latest_gameweek(base["events"])
+    if gameweek is None:
+        return []
+    past = range(1, gameweek + 1)
+    with ThreadPoolExecutor(6) as pool:
+        lives = dict(zip(past, pool.map(lambda n: fetch(f"event/{n}/live/"), past)))
+    return build_messages(base, fetch("fixtures/"), lives, gameweek)
 
 
 def main(argv=None):
@@ -106,11 +115,12 @@ def main(argv=None):
         print(f"Gameweek {gameweek} was already notified.")
         return
 
-    text = build_message(base, fetch("fixtures/"), gameweek)
+    messages = current_messages(base)
     if args.preview:
-        print(text)
+        print("\n\n".join(messages))
         return
-    send(text)
+    for text in messages:
+        send(text)
     STATE.write_text(json.dumps(state) + "\n")
     print(f"Notification sent: gameweek {gameweek}.")
 
