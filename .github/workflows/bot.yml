@@ -35,4 +35,4 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       - name: Save
         if: always()
-        run: bash .github/scripts/save.sh "Record bot conversation" bot_state.json captures.json pending.json advice_log.json
+        run: bash .github/scripts/save.sh "Record bot conversation" bot_state.json captures.json pending.json advice_log.json advisor_state.json

@@ -53,6 +53,11 @@ def _plate(draw, x, y, height, fill, text, bold):
               anchor="mm")
 
 
+def strip(fixtures):
+    """The colour of the hardest match, or None in a gameweek without one."""
+    return FDR[max(f for *_, f in fixtures)] if fixtures else None
+
+
 def _card(image, draw, x, y, player, projection, clubs, badge, marked, detail):
     club = clubs[player["team"]]
     picture, middle = shirt(shirt_code(player, clubs)), x + CARD // 2
@@ -80,8 +85,8 @@ def _card(image, draw, x, y, player, projection, clubs, badge, marked, detail):
                       for c, home, _ in projection.fixtures) or "no juega"
     points = f"{projection.points:.1f}".replace(".", ",")
     _plate(draw, x, y + NAME, GAME, PLATE, f"{games} · {points}", False)
-    hardest = max((f for *_, f in projection.fixtures), default=3)
-    draw.rectangle((x, y + NAME + GAME, x + CARD - 1, y + NAME + GAME + 7), fill=FDR[hardest])
+    if color := strip(projection.fixtures):
+        draw.rectangle((x, y + NAME + GAME, x + CARD - 1, y + NAME + GAME + 7), fill=color)
 
 
 def _pitch(bottom):

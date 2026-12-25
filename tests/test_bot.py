@@ -120,6 +120,7 @@ def world(monkeypatch, tmp_path):
     for name in ("CONFIG", "PREFERENCES"):
         monkeypatch.setattr(advisor, name, config)
     monkeypatch.setattr(bot, "STATE", tmp_path / "state.json")
+    monkeypatch.setattr(advisor, "STATE", tmp_path / "advisor_state.json")
     monkeypatch.setattr(captures, "FILE", tmp_path / "captures.json")
     monkeypatch.setattr(bot.pd, "FILE", tmp_path / "pending.json")
     monkeypatch.setattr(bot, "fetch", lambda path: BOOTSTRAP if "bootstrap" in path else [])
@@ -319,7 +320,7 @@ def test_hice_adds_up_and_deshacer_clears(world, monkeypatch, tmp_path):
 
 def test_probar_follows_a_player_bought_and_then_sold(world):
     direct = world.tell(kind="text", text="/probar P21 por P8")
-    assert world.tell(kind="text", text="/probar P22 por P8, P21 por P22") == direct
+    assert world.tell(kind="text", text="/probar Silva (C22) por P8, P21 por Silva (C22)") == direct
 
 
 def test_replies_as_text_when_the_picture_cannot_be_sent(world, monkeypatch):
@@ -331,3 +332,20 @@ def test_replies_as_text_when_the_picture_cannot_be_sent(world, monkeypatch):
     text = world.tell(kind="photo", file="f")
     assert "¿Está bien?" in text and "Banco: " in text
     assert [label for label, _ in world.sent[-1][1]] == ["✅ Sí", "✏️ Corregir"]
+
+
+def test_advice_sent_by_the_bot_is_not_repeated_as_a_last_minute_change(world, monkeypatch, tmp_path):
+    monkeypatch.setattr(advisor, "send_album", lambda _: None)
+    monkeypatch.setattr(advisor, "send", lambda text: world.sent.append((text, None)))
+    monkeypatch.setattr(advisor, "fetch", lambda _: BOOTSTRAP)
+    monkeypatch.setattr(bot.journal, "FILE", tmp_path / "log.json")
+
+    def scheduled(hours):
+        before = len(world.sent)
+        advisor.main([], now=datetime(2099, 12, 26, 11, tzinfo=timezone.utc) - timedelta(hours=hours))
+        return len(world.sent) - before
+
+    assert scheduled(24) == 1
+    world.tell(kind="text", text="/hice P21 por P8")
+    assert json.loads(advisor.STATE.read_text())["slot"] == 24
+    assert scheduled(2) == 0

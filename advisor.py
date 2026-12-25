@@ -540,6 +540,15 @@ def build_message(advice, projections, bootstrap, zone, headline=None, lists=Tru
     return "\n\n".join("\n".join(b) for b in blocks)
 
 
+def remember(advice, projections, event, slot=None):
+    """What the user saw last, to tell a real last-minute change from old news."""
+    state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    if slot is None and state.get("deadline") == event["deadline_time"]:
+        slot = state.get("slot")
+    STATE.write_text(json.dumps({"deadline": event["deadline_time"], "slot": slot,
+                                 "snapshot": snapshot(advice, projections)}) + "\n")
+
+
 def main(argv=None, now=None):
     ap = argparse.ArgumentParser(description="H2H lineup advice via Telegram")
     ap.add_argument("--preview", action="store_true", help="print the message without sending it")
@@ -578,9 +587,7 @@ def main(argv=None, now=None):
         send_advice(advice, projections, bootstrap, config["timezone"],
                     "Cambio de último momento" if final and not unchanged else None)
         print(f"Advice sent: gameweek {event['id']}, {hours:.1f} h before the deadline.")
-    STATE.write_text(json.dumps({"deadline": event["deadline_time"],
-                                 "slot": slot or state.get("slot"),
-                                 "snapshot": current}) + "\n")
+    remember(advice, projections, event, slot)
     journal.record(season_name(bootstrap["events"]), advice)
 
 

@@ -322,6 +322,7 @@ def current_advice():
     game = Game()
     advice, projections = game.advise()
     advisor.send_advice(advice, projections, game.bootstrap, game.config["timezone"])
+    advisor.remember(advice, projections, game.event)
     journal.record(advisor.season_name(game.bootstrap["events"]), advice)
 
 
