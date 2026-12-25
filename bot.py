@@ -16,6 +16,7 @@ import chat
 import claude
 import journal
 import lineup as lu
+import news
 import pending as pd
 import pitch
 import screenshot
@@ -42,10 +43,12 @@ Gratis:
 Podés probar varios cambios separados por comas, transferencias y "capitán Groß".
 • /hice De Cuyper por Vuskovic: me contás una transferencia que ya hiciste en FPL y recalculo. \
 También "triple captain" o "wildcard".
+• /noticias: lesiones, sanciones y dudas de tu equipo y tu rival. Si algo cambia, te aviso solo.
 • /deshacer: olvido las transferencias, el chip y la formación que me contaste."""
 
 COMMANDS = {"consejo": "Ver el consejo actual", "probar": "Probar cambios sin guardar nada",
-            "hice": "Contar lo que ya hiciste en FPL", "deshacer": "Olvidar lo que me contaste",
+            "hice": "Contar lo que ya hiciste en FPL", "noticias": "Lesiones, sanciones y dudas",
+            "deshacer": "Olvidar lo que me contaste",
             "ayuda": "Qué puedo hacer"}
 
 
@@ -312,6 +315,13 @@ def forget():
          "En FPL no cambió nada. Con /consejo ves el consejo de nuevo.")
 
 
+def show_news():
+    game = Game()
+    text, current = news.summary(game.bootstrap, game.event, game.config)
+    send(text)
+    news.remember(current)
+
+
 def show_help():
     telegram("setMyCommands", commands=[{"command": c, "description": d}
                                         for c, d in COMMANDS.items()])
@@ -346,6 +356,8 @@ def handle(update, state):
         try_out(text.removeprefix("/probar"))
     elif text.startswith("/hice"):
         record_done(text.removeprefix("/hice"))
+    elif text.startswith("/noticias"):
+        show_news()
     elif text.startswith("/deshacer"):
         forget()
     elif text.startswith("/"):

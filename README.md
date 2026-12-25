@@ -24,7 +24,8 @@ After that it runs on its own every 3 hours and notifies once per gameweek.
 
 The **H2H Advisor** workflow runs hourly. It sends advice about 48 h and 24 h before the
 deadline, and again about 3 h before if the lineup, captain or a player's availability changed.
-Set the manager, league and time zone in `config.json`.
+The same run writes when FPL changes the injury, suspension or doubt of someone in your squad or
+your rival's, with the club's article if FPL links one. Set the manager, league and time zone in `config.json`.
 
 Transfers made for the next gameweek are not public. Tell the bot with
 `/hice De Cuyper por Vuskovic` and it sends the updated advice. Accents do not matter; if two
@@ -64,6 +65,7 @@ commands do not use Claude, so they work without credit:
 - `/consejo`: the current advice, with a picture of each lineup.
 - `/probar Silva por Calafiori, capitán Groß`: how your odds change. The player coming in goes
   first; if he is not in your squad, it counts as a transfer.
+- `/noticias`: who is injured, suspended or in doubt now, in both squads.
 - `/hice` and `/deshacer`: record what you already did in FPL, or forget it.
 
 ## Local usage
@@ -72,6 +74,7 @@ commands do not use Claude, so they work without credit:
     python3 alerts.py --preview   # print the message without sending it
     python3 alerts.py --force     # send it even if already notified
     python3 advisor.py --preview  # print the advice without sending it
+    python3 news.py --preview     # print what changed in the squads without sending it
     python3 review.py --preview   # print the review without sending it
     python3 backtest.py DATA_DIR  # replay past gameweeks (see the file for the data it needs)
     python3 backtest_transfers.py DATA_DIR  # the same for transfers and Wildcard

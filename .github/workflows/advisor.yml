@@ -32,5 +32,12 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Send injury and suspension news
+        if: ${{ !cancelled() }}
+        run: python3 news.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       - name: Save the last notice sent
-        run: bash .github/scripts/save.sh "Record last advisor notice" advisor_state.json advice_log.json
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/save.sh "Record last advisor notice" advisor_state.json advice_log.json news_state.json
