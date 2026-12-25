@@ -59,6 +59,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(review, "CONFIG", tmp_path / "config.json")
     monkeypatch.setattr(review, "fetch", fetch)
     monkeypatch.setattr(review, "send", sent.append)
+    monkeypatch.setattr(review, "measure_venue", lambda *_: {"normal": 50.0, "venue": 48.5})
     return sent
 
 
@@ -71,3 +72,4 @@ def test_review_is_sent_once_and_shows_a_changed_result(world):
     assert "Alineación y capitán: 40 (+10), el cruce era <b>ganado</b>" in text
     assert "Más P15 → P16: 40 (+10)" in text     # 44 minus a four-point hit
     assert "Acumulado en 1 fecha<" in text
+    assert "en prueba: -1,5 puntos por fecha (1 medida" in text

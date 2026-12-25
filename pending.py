@@ -12,15 +12,11 @@ from pathlib import Path
 
 import lineup as lu
 from clients import GameUpdating, fetch, send
-from names import find_players
+from names import Rejected, label, pick_one
 
 ROOT = Path(__file__).parent
 FILE = ROOT / "pending.json"
 CHIPS = {"none": None, "Triple Captain": "3xc", "Wildcard": "wildcard"}
-
-
-class Rejected(Exception):
-    """The request makes no sense; the message is shown to the user, in Spanish."""
 
 
 def load(deadline):
@@ -29,6 +25,10 @@ def load(deadline):
     if saved.get("deadline") != deadline:
         saved = {}
     return {"deadline": deadline, "moves": saved.get("moves", []), "chip": saved.get("chip")}
+
+
+def save(state):
+    FILE.write_text(json.dumps(state) + "\n")
 
 
 def merge(moves):
@@ -49,23 +49,10 @@ def pair(outs, ins, squad, bootstrap):
     players = {p["id"]: p for p in bootstrap["elements"]}
     clubs = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
 
-    def label(p):
-        return f"{players[p]['web_name']} ({clubs[players[p]['team']]})"
-
-    def one(entry, among, where):
-        found = find_players(entry, bootstrap)
-        ids = {p for p in found if among(p)}
-        if not ids:
-            raise Rejected(f"{entry}: " + (where if found else "no encontré a ese jugador."))
-        if len(ids) > 1:
-            options = ", ".join(sorted(label(p) for p in ids))
-            raise Rejected(f"{entry}: hay más de uno. Escribilo así: {options}.")
-        return ids.pop()
-
     if len(outs) != len(ins):
         raise Rejected(f"Salen {len(outs)} y entran {len(ins)}: tienen que ser la misma cantidad.")
-    leaving = [one(e, lambda p: p in squad, "no está en tu equipo.") for e in outs]
-    arriving = [one(e, lambda p: p not in squad, "ya está en tu equipo.") for e in ins]
+    leaving = [pick_one(e, bootstrap, lambda p: p in squad, "no está en tu equipo.") for e in outs]
+    arriving = [pick_one(e, bootstrap, lambda p: p not in squad, "ya está en tu equipo.") for e in ins]
     if len(set(leaving)) < len(leaving) or len(set(arriving)) < len(arriving):
         raise Rejected("Hay un jugador repetido.")
 
@@ -74,7 +61,7 @@ def pair(outs, ins, squad, bootstrap):
         match = next((p for p in arriving
                       if players[p]["element_type"] == players[out]["element_type"]), None)
         if match is None:
-            raise Rejected(f"{label(out)}: no hay un reemplazo de la misma posición.")
+            raise Rejected(f"{label(out, bootstrap)}: no hay un reemplazo de la misma posición.")
         arriving.remove(match)
         moves.append([out, match])
 
@@ -109,7 +96,7 @@ def main(argv=None):
     state["moves"] = merge(state["moves"] + pair(split(args.out), split(args.into), squad,
                                                  bootstrap))
     state["chip"] = CHIPS[args.chip] or state["chip"]
-    FILE.write_text(json.dumps(state) + "\n")
+    save(state)
     print(f"Recorded for gameweek {event['id']}: {len(state['moves'])} transfers, "
           f"chip {state['chip']}.")
 

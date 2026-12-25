@@ -18,9 +18,12 @@ class Lineup:
     bench: list          # goalkeeper first, then outfield in substitution order
     captain: int
     vice: int
+    chip: str | None = None     # only set for a rival's confirmed lineup
 
     def multipliers(self):
-        return {p: 2 if p == self.captain else 1 for p in self.starters}
+        playing = self.starters + (self.bench if self.chip == "bboost" else [])
+        captain = 3 if self.chip == "3xc" else 2
+        return {p: captain if p == self.captain else 1 for p in playing}
 
     def formation(self, position):
         return "-".join(str(sum(position[p] == n for p in self.starters)) for n in (2, 3, 4))

@@ -59,7 +59,36 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
 - The review separates the lineup choice from the full advice (transfers, hits, Triple Captain).
   The scoring reproduced 160 of 160 official gameweek scores.
 
+**Venue splits**
+- The projections already include a general home advantage. Adding each player's own split
+  scored 55.6 to 56.0 points per lineup in gameweeks 6-16, against 56.2 without it.
+- So it is only shown when a player is at least twice as dangerous (xG+xA per 90, with 360+
+  minutes at each venue) at the other venue.
+- The review measures the version with splits every gameweek, on the league's squads. Turn it on
+  only if it proves better.
+
 **Stages**
 1. Lineup, captain, bench and rival (done).
 2. Triple Captain timing, Wildcard notice, transfers and preferences (done).
 3. Form for pending transfers, and a review of the advice after each gameweek (done).
+4. Venue splits and a bot that reads screenshots and answers questions (done).
+
+# Design: Telegram bot
+
+**Purpose:** let the user show their real team and ask about it, without a server to maintain.
+
+**Flow:** Telegram → Cloudflare worker → `bot.yml` → `bot.py` → Telegram.
+
+**Decisions**
+- The worker only checks who is writing and starts the workflow. It holds a GitHub token limited
+  to Actions on this repository, and never sees the Telegram token.
+- Only the configured chat gets answers, and requests need a secret renewed at each setup.
+- Claude reads screenshots and writes answers. Projections, odds and prices come from the code,
+  through tools, and nothing read from an image is saved until the user confirms it.
+- A confirmed lineup of the user also replaces the transfers recorded by hand.
+- A confirmed rival lineup replaces the estimate. The odds keep the spread for an unknown rival,
+  because they can still change it until the deadline.
+- All workflows share one queue, so messages are answered in order and none is dropped.
+- State lives in `bot_state.json` and `captures.json`, committed like the rest.
+
+**Out of scope:** changing the team in FPL, voice messages, Bench Boost and Free Hit for the user.

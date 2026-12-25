@@ -1,0 +1,240 @@
+import json
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+pytest.importorskip("anthropic")
+
+import advisor
+import bot
+import captures
+import chat
+import claude
+import lineup as lu
+import planner
+import screenshot
+from names import Rejected
+from projections import Projection
+
+POSITION = {p: 1 if p <= 2 else 2 if p <= 7 else 3 if p <= 12 else 4 for p in range(1, 16)}
+POSITION |= {20: 2, 21: 3, 22: 3}
+BOOTSTRAP = {
+    "events": [{"id": 17, "is_next": True, "deadline_time": "2099-12-26T11:00:00Z"}],
+    "teams": [{"id": n, "short_name": f"C{n:02}", "name": f"Club {n}"} for n in range(1, 31)],
+    "elements": [{"id": p, "web_name": "Silva" if p in (12, 22) else f"P{p}", "team": p,
+                  "element_type": n, "now_cost": 50} for p, n in POSITION.items()],
+}
+OLD = list(range(1, 16))
+ELEVEN = [1, 3, 4, 5, 8, 9, 10, 11, 13, 14, 15]
+BENCH = [2, 12, 6, 7]
+
+
+def reading(starters=ELEVEN, bench=BENCH, captain="P15", vice="P14", **other):
+    def slots(ids):
+        return [{"name": "Silva" if p in (12, 22) else f"P{p}", "opponent": None} for p in ids]
+    return screenshot.Reading(**{"screen": "pick_team", "owner": "unknown", "chip": "none",
+                                 "starters": slots(starters), "bench": slots(bench),
+                                 "captain": captain, "vice": vice} | other)
+
+
+def to_lineup(r, rival=(20, 21)):
+    opponents = {p: {("C99", True)} for p in POSITION} | {22: {("WOL", False)}}
+    return screenshot.to_lineup(r, {"me": set(OLD), "rival": set(rival)}, BOOTSTRAP, opponents)
+
+
+def test_reads_the_users_team_and_settles_shared_names_by_squad():
+    owner, line = to_lineup(reading())
+    assert owner == "me" and line.starters == ELEVEN and line.bench == BENCH
+    assert (line.captain, line.vice, line.chip) == (15, 14, None)
+
+
+def test_shared_name_is_settled_by_fixture():
+    r = reading()
+    r.bench[1].opponent = "WOL (A)"
+    known = set(OLD) | {22}
+    opponents = {12: {("C99", True)}, 22: {("WOL", False)}}
+    assert screenshot._find(r.bench[1], BOOTSTRAP, known, opponents) == 22
+
+
+@pytest.mark.parametrize("change, reason", [
+    ({"screen": "points"}, "ya jugada"),
+    ({"screen": "other"}, "No veo un equipo"),
+    ({"bench": BENCH[:3]}, "3 suplentes"),
+    ({"bench": [2, 12, 6, 6]}, "dos veces"),
+    ({"bench": [2, 12, 6, 21]}, "equipo válido"),
+    ({"captain": None}, "capitán"),
+    ({"captain": "P6"}, "P6: no está|P6: no encontré|distintos"),
+    ({"captain": "P14"}, "distintos"),
+    ({"chip": "freehit"}, "Free Hit"),
+])
+def test_rejects_what_cannot_be_right(change, reason):
+    with pytest.raises(Rejected, match=reason):
+        to_lineup(reading(**change))
+
+
+def test_the_users_words_decide_whose_team_it_is():
+    owner, line = to_lineup(reading(owner="rival", chip="3xc"))
+    assert owner == "rival" and line.multipliers()[15] == 3
+
+
+def test_transfers_come_from_the_difference():
+    new = [p for p in OLD if p not in (3, 8)] + [21, 20]
+    assert screenshot.moves_between(OLD, new, POSITION) == [[3, 20], [8, 21]]
+
+
+def test_only_real_images_are_sent():
+    assert screenshot.media_type(b"\xff\xd8\xff") == "image/jpeg"
+    with pytest.raises(Rejected):
+        screenshot.media_type(b"%PDF")
+
+
+@pytest.fixture
+def world(monkeypatch, tmp_path):
+    """Real flow and odds, with FPL, Telegram and Claude replaced."""
+    projections = {p: Projection(float(p), 90, 1.0, 0.1, [(2, True, 3)]) for p in POSITION}
+    points = {p: x.points for p, x in projections.items()}
+    rival = lu.Lineup(ELEVEN, BENCH, 14, 13)
+
+    def advise(b, e, config, prefs, pending, caps=None):
+        caps = caps or {}
+        squad = planner.apply(OLD, [tuple(m) for m in pending["moves"]])
+        facing = captures.lineup(caps["rival"]) if "rival" in caps else rival
+        line = lu.best_lineup(squad, POSITION, points, facing)
+        a = advisor.Advice(17, datetime(2099, 12, 26, 11, tzinfo=timezone.utc), line,
+                           lu.Lineup(ELEVEN, BENCH, 15, 14), "Him", rival, facing,
+                           lu.match_odds(line, facing, points))
+        a.weeks = [planner.Week(17, points, facing, "Him")]
+        a.market = planner.Market(POSITION, {p: p for p in POSITION}, dict.fromkeys(POSITION, 50),
+                                  dict.fromkeys(squad, 50), 0, {20, 21, 22}, set(squad))
+        a.plan = planner.evaluate(squad, (), a.weeks, a.market)
+        a.outlook = points
+        if "mine" in caps:
+            a.saved = captures.lineup(caps["mine"])
+            a.saved_odds = lu.match_odds(a.saved, facing, points)
+        return a, projections
+
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"timezone": "UTC", "monthly_budget_usd": 1}))
+    for name in ("CONFIG", "PREFERENCES"):
+        monkeypatch.setattr(advisor, name, config)
+    monkeypatch.setattr(bot, "STATE", tmp_path / "state.json")
+    monkeypatch.setattr(captures, "FILE", tmp_path / "captures.json")
+    monkeypatch.setattr(bot.pd, "FILE", tmp_path / "pending.json")
+    monkeypatch.setattr(bot, "fetch", lambda path: BOOTSTRAP if "bootstrap" in path else [])
+    monkeypatch.setattr(advisor, "advise", advise)
+    monkeypatch.setattr(bot, "telegram", lambda *a, **k: None)
+    monkeypatch.setattr(bot, "download", lambda _: b"\xff\xd8")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "7")
+    sent, words = [], []
+    monkeypatch.setattr(bot, "send", lambda text, buttons=None: sent.append((text, buttons)))
+
+    class World:
+        next_id, next_reading = 0, reading()
+
+        def tell(self, **update):
+            self.next_id = update.pop("id", self.next_id + 1)
+            monkeypatch.setenv("UPDATE", json.dumps({"id": self.next_id, **update}))
+            bot.main()
+            return sent[-1][0] if sent else None
+
+    w = World()
+    w.sent, w.words = sent, words
+    monkeypatch.setattr(screenshot, "read",
+                        lambda image, said, *_: words.append(list(said)) or w.next_reading)
+    monkeypatch.setattr(chat, "reply", lambda question, turns, *_: f"{question} <{len(turns)}>")
+    return w
+
+
+def test_nothing_is_saved_until_confirmed(world):
+    text = world.tell(kind="photo", file="f")
+    assert "tu equipo" in text and "P15 (C)" in text and "Sin transferencias" in text
+    assert world.sent[-1][1] == [("✅ Sí", "yes:1"), ("✏️ Corregir", "fix:1")]
+    assert not captures.FILE.exists()
+    assert "Ganar: <b>" in world.tell(kind="button", data="yes:1")
+    assert captures.load("2099-12-26T11:00:00Z")["mine"]["captain"] == 15
+    assert "ya no está vigente" in world.tell(kind="button", data="yes:1")
+
+
+def test_correction_is_read_with_the_same_image(world):
+    world.tell(kind="photo", file="f")
+    world.tell(kind="button", data="fix:1")
+    world.tell(kind="text", text="el capitán es P14")
+    assert world.words == [[], ["el capitán es P14"]]
+    assert "ya no está vigente" in world.tell(kind="button", data="yes:1")
+
+
+def test_text_is_a_question_when_no_correction_is_expected(world):
+    world.next_reading = reading(screen="other")
+    assert "No veo un equipo" in world.tell(kind="photo", file="f")
+    assert world.tell(kind="text", text="hola") == "hola &lt;0&gt;"
+    assert world.tell(kind="text", text="y?") == "y? &lt;1&gt;"
+
+
+def test_a_late_text_is_not_a_correction():
+    old = datetime.now(timezone.utc) - timedelta(hours=1)
+    assert not bot.correcting({"draft": {"waiting": "correction", "at": old.isoformat()}})
+    assert not bot.correcting({})
+
+
+def test_transfers_in_a_capture_replace_the_recorded_ones(world):
+    world.next_reading = reading([1, 20, 4, 5, 8, 9, 10, 11, 13, 14, 15])
+    assert "Sale P3, entra P20" in world.tell(kind="photo", file="f")
+    world.tell(kind="button", data="yes:1")
+    assert bot.pd.load("2099-12-26T11:00:00Z")["moves"] == [[3, 20]]
+
+
+def test_rival_capture_changes_the_odds(world):
+    world.next_reading = reading(owner="rival", chip="3xc")
+    assert "Triple Captain" in world.tell(kind="photo", file="f", text="rival")
+    text = world.tell(kind="button", data="yes:1")
+    now, estimated = (int(x.split("%")[0][-2:]) for x in text.split("ganar: <b>")[1].split(": "))
+    assert now < estimated
+    assert "chip" in captures.load("2099-12-26T11:00:00Z")["rival"]
+
+
+def test_repeated_delivery_is_ignored(world):
+    world.tell(kind="text", text="a")
+    world.tell(kind="text", text="a", id=1)
+    assert len(world.sent) == 1
+
+
+def test_failures_reach_the_user_and_the_log(world, monkeypatch):
+    def broken(*_):
+        raise KeyError("x")
+    monkeypatch.setattr(chat, "reply", broken)
+    with pytest.raises(KeyError):
+        world.tell(kind="text", text="a")
+    assert "Algo falló" in world.sent[-1][0]
+    assert json.loads(bot.STATE.read_text())["last_update"] == 1
+
+
+def test_monthly_budget():
+    state = {"spend": {"month": "2000-01", "usd": 9}}
+    budget = claude.Budget(state, 1)
+    budget.check()
+
+    class Usage:
+        input_tokens, output_tokens = 100_000, 50_000
+        cache_read_input_tokens = cache_creation_input_tokens = None
+    budget.add(Usage)
+    assert state["spend"]["usd"] == pytest.approx(1.4)
+    with pytest.raises(Rejected, match="tope"):
+        budget.check()
+
+
+def tools(world):
+    advice, projections = bot.Game().advise()
+    return {t.name: t for t in chat.build_tools(advice, projections, BOOTSTRAP)}
+
+
+def test_try_changes_compares_and_checks(world):
+    try_changes = tools(world)["try_changes"]
+    result = json.loads(try_changes.call({"start": [], "bench": [], "captain": "P13"}))
+    assert result["with_changes"]["win_odds_percent"] < result["starting_point"]["win_odds_percent"]
+    result = json.loads(try_changes.call(
+        {"start": [], "bench": [], "sell": ["P3", "P8"], "buy": ["P20", "P21"]}))
+    assert result["transfers"]["possible"] and result["transfers"]["extra_hit_points"] == 4
+    with pytest.raises(chat.ToolError, match="no está en el banco"):
+        try_changes.call({"start": ["P15"], "bench": ["P14"]})
+    with pytest.raises(chat.ToolError, match="misma posición"):
+        try_changes.call({"start": [], "bench": [], "sell": ["P3"], "buy": ["P21"]})

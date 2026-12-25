@@ -1,0 +1,39 @@
+name: Telegram Bot
+run-name: Telegram Bot
+on:
+  workflow_dispatch:
+    inputs:
+      update:
+        description: Message from Telegram, sent by the Cloudflare worker
+        type: string
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: alerts
+  queue: max
+jobs:
+  answer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-bot.txt
+      - run: pip install -q -r requirements-bot.txt
+      - name: Answer
+        run: python3 bot.py
+        env:
+          UPDATE: ${{ inputs.update }}
+          BOT_ENABLED: "true"
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: Save
+        if: always()
+        run: bash .github/scripts/save.sh "Record bot conversation" bot_state.json captures.json pending.json advice_log.json

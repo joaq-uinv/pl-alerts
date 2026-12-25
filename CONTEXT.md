@@ -48,6 +48,14 @@ _Avoid_: Opponent
 A guess at the rival's lineup made before the deadline, from their last known permanent squad.
 _Avoid_: Rival lineup (that one is only known after the deadline)
 
+**Confirmed lineup**:
+A lineup read from a screenshot and approved by the user, valid until the deadline.
+_Avoid_: Capture, screenshot (those are the image)
+
+**Venue split**:
+A player's record at home against their record away. Information only.
+_Avoid_: Home form, home/away factor
+
 **FDR**:
 FPL's difficulty rating for a club in a fixture. A player has none of their own; they take their club's.
 _Avoid_: Player difficulty

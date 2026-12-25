@@ -19,7 +19,9 @@ on:
         default: false
 permissions:
   contents: write
-concurrency: alerts
+concurrency:
+  group: alerts
+  queue: max
 jobs:
   record:
     runs-on: ubuntu-latest
@@ -27,8 +29,11 @@ jobs:
     env:
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      BOT_ENABLED: ${{ secrets.ANTHROPIC_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - name: Record the transfers
         run: python3 pending.py --out "$OUT" --in "$IN" --chip "$CHIP" ${{ inputs.clear && '--clear' || '' }}
         env:
