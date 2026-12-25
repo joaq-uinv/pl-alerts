@@ -23,10 +23,11 @@ questions such as "¿y si pongo a Rogers?" with the advisor's own numbers.
 After that it runs on its own every 3 hours and notifies once per gameweek.
 
 The **H2H Advisor** workflow is meant to run hourly, but GitHub skips most scheduled runs. The
-bot's Cloudflare worker starts it every hour, so set up the bot to get notices on time. It sends advice about 48 h and 24 h before the
-deadline, and again about 3 h before if the lineup, captain or a player's availability changed.
-The same run writes when FPL changes the injury, suspension or doubt of someone in your squad or
-your rival's, with the club's article if FPL links one. Set the manager, league and time zone in `config.json`.
+bot's Cloudflare worker starts it every hour, so set up the bot to get notices on time. It sends
+advice about 48 h and 24 h before the deadline, and again about 3 h before if the lineup,
+captain or a player's availability changed. The same run writes when FPL changes the injury,
+suspension or doubt of someone in your squad or your rival's, with the club's article if FPL
+links one. Set the manager, league and time zone in `config.json`.
 
 Transfers made for the next gameweek are not public. Tell the bot with
 `/hice De Cuyper por Vuskovic` and it sends the updated advice. Accents do not matter; if two
