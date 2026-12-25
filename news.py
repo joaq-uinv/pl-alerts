@@ -143,8 +143,12 @@ def told():
     return json.loads(STATE.read_text())["players"] if STATE.exists() else {}
 
 
-def remember(current):
-    STATE.write_text(json.dumps({"players": current}) + "\n")
+def remember(current, deadline):
+    """Until the deadline, players who left a squad are kept: /deshacer can bring them back."""
+    saved = json.loads(STATE.read_text()) if STATE.exists() else {}
+    kept = saved["players"] if saved.get("deadline") == deadline else {}
+    players = kept | {str(p): f for p, f in current.items()}
+    STATE.write_text(json.dumps({"deadline": deadline, "players": players}) + "\n")
 
 
 def summary(bootstrap, event, config):
@@ -192,7 +196,7 @@ def main(argv=None):
     if news:
         send("\n\n".join(["📰 <b>Novedades</b>", *news, "Con /consejo ves cómo cambia el consejo."]))
     print(f"News sent: {len(news)} squads." if news else "Nothing new.")
-    remember(current)
+    remember(current, event["deadline_time"])
 
 
 if __name__ == "__main__":

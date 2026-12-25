@@ -319,7 +319,7 @@ def show_news():
     game = Game()
     text, current = news.summary(game.bootstrap, game.event, game.config)
     send(text)
-    news.remember(current)
+    news.remember(current, game.deadline)
 
 
 def show_help():

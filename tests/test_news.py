@@ -139,3 +139,13 @@ def test_summary_shows_a_recovery_not_told_yet(world):
     bootstrap["elements"][2] |= {"status": "a", "news": "", "chance_of_playing_next_round": 100}
     text, _ = news.summary(bootstrap, EVENT, {"manager_id": 5, "league_id": 1})
     assert "🟢 <b>P3</b> (ONE): disponible" in text
+
+
+def test_a_player_back_in_the_squad_is_still_followed(world):
+    world()
+    pending.save({"deadline": DEADLINE, "moves": [[3, 30]], "chip": None})
+    world()
+    pending.save({"deadline": DEADLINE, "moves": [], "chip": None})
+    assert "P3" in world(p3=HURT)
+    news.remember({}, "another deadline")
+    assert news.told() == {}
