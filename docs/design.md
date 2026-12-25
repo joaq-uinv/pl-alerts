@@ -82,6 +82,8 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
 **Decisions**
 - The worker only checks who is writing and starts the workflow. It holds a GitHub token limited
   to Actions on this repository, and never sees the Telegram token.
+- The worker also starts the hourly check, because GitHub skipped most scheduled runs. It needs no
+  new service or secret, and a repeated run sends nothing twice.
 - Only the configured chat gets answers, and requests need a secret renewed at each setup.
 - Claude reads screenshots and writes answers. Projections, odds and prices come from the code,
   through tools, and nothing read from an image is saved until the user confirms it.

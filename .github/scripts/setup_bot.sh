@@ -23,7 +23,7 @@ jq -n '{WEBHOOK_SECRET: env.WEBHOOK_SECRET, CHAT_ID: env.TELEGRAM_CHAT_ID,
 
 WRANGLER_OUTPUT_FILE_PATH="$work/deploy.ndjson" npx --yes wrangler@4.177.0 deploy \
   --config worker/wrangler.toml --secrets-file "$work/secrets.json"
-url=$(jq -r 'select(.type == "deploy") | .targets[0] // empty' "$work/deploy.ndjson")
+url=$(jq -r 'select(.type == "deploy") | first(.targets[] | select(contains("workers.dev"))) // empty' "$work/deploy.ndjson")
 if [ -z "$url" ]; then
   echo "::error::Cloudflare gave no address for the worker."
   exit 1

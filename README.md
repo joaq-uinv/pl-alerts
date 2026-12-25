@@ -22,10 +22,12 @@ questions such as "¿y si pongo a Rogers?" with the advisor's own numbers.
 
 After that it runs on its own every 3 hours and notifies once per gameweek.
 
-The **H2H Advisor** workflow runs hourly. It sends advice about 48 h and 24 h before the
-deadline, and again about 3 h before if the lineup, captain or a player's availability changed.
-The same run writes when FPL changes the injury, suspension or doubt of someone in your squad or
-your rival's, with the club's article if FPL links one. Set the manager, league and time zone in `config.json`.
+The **H2H Advisor** workflow is meant to run hourly, but GitHub skips most scheduled runs. The
+bot's Cloudflare worker starts it every hour, so set up the bot to get notices on time. It sends
+advice about 48 h and 24 h before the deadline, and again about 3 h before if the lineup,
+captain or a player's availability changed. The same run writes when FPL changes the injury,
+suspension or doubt of someone in your squad or your rival's, with the club's article if FPL
+links one. Set the manager, league and time zone in `config.json`.
 
 Transfers made for the next gameweek are not public. Tell the bot with
 `/hice De Cuyper por Vuskovic` and it sends the updated advice. Accents do not matter; if two
@@ -87,7 +89,9 @@ commands do not use Claude, so they work without credit:
 - The advisor sees the squad from the last locked gameweek plus the transfers recorded by hand.
 - Confirmed screenshots expire at the deadline, and your rival can still change their team.
 - Each message to the bot uses about one minute of GitHub Actions.
-- GitHub can delay scheduled runs, so notice times are approximate.
+- GitHub delays or skips scheduled runs. In the first 20 hours only 3 of the hourly ones ran,
+  so the worker starts the hourly check and GitHub's own schedule is just a backup.
+- Each hourly check uses about one minute of GitHub Actions, about 720 a month.
 - The FPL API is undocumented, and some assists may differ from the official ones.
 - In public repos, GitHub pauses scheduled workflows after 60 days without activity.
   At the start of a season, check in Actions that it is still enabled.

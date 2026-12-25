@@ -4,5 +4,8 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
 
+[triggers]
+crons = ["11 * * * *"]     # UTC; the hourly check
+
 [observability]
 enabled = true

@@ -53,3 +53,17 @@ test("tells the user when GitHub refuses or the message is not supported", async
   assert.match(JSON.parse(refused.text).text, /401/);
   assert.match(JSON.parse((await run(message({ sticker: {} }))).text).text, /captura/);
 });
+
+test("starts the hourly check on schedule, and fails loudly if GitHub refuses", async () => {
+  let call;
+  globalThis.fetch = async (url, options) => {
+    call = { url, ...options };
+    return new Response(null, { status: 204 });
+  };
+  await worker.scheduled({ cron: "11 * * * *" }, env);
+  assert.equal(call.url, "https://api.github.com/repos/a/b/actions/workflows/advisor.yml/dispatches");
+  assert.equal(call.headers.Authorization, "Bearer t");
+  assert.deepEqual(JSON.parse(call.body), { ref: "main" });
+  globalThis.fetch = async () => new Response("expired", { status: 401 });
+  await assert.rejects(worker.scheduled({}, env), /401/);
+});
