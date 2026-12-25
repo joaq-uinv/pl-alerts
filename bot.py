@@ -91,6 +91,24 @@ def number(x):
     return advisor.number(x)
 
 
+def lineup_text(line, game):
+    def name(p):
+        return game.names[p] + (" (C)" if p == line.captain else " (V)" if p == line.vice else "")
+    rows = [f"{role}: " + ", ".join(name(p) for p in line.starters if game.position[p] == n)
+            for n, role in enumerate(("ARQ", "DEF", "MED", "DEL"), 1)]
+    return "\n".join([*rows, "Banco: " + ", ".join(name(p) for p in line.bench)])
+
+
+def show_lineup(line, projections, game, title, subtitle, text, buttons=None, **options):
+    """The lineup as a picture with the text under it, or all as text if that fails."""
+    try:
+        send_photo(pitch.draw_lineup(line, projections, game.bootstrap, title, subtitle,
+                                     **options), text, buttons)
+    except (Exception, SystemExit) as e:
+        print(f"Picture not sent: {e!r}")
+        send(f"{lineup_text(line, game)}\n\n{text}", buttons)
+
+
 def read_capture(update, state, budget):
     """A new screenshot, or a correction to the last one: show what was read and ask."""
     game = Game()
@@ -131,10 +149,10 @@ def read_capture(update, state, budget):
     state["draft"] |= {"waiting": "answer", "owner": owner, "moves": moves,
                        "lineup": {"starters": line.starters, "bench": line.bench,
                                   "captain": line.captain, "vice": line.vice, "chip": line.chip}}
-    picture = pitch.draw_lineup(line, projections, game.bootstrap, "Lo que leí",
-                                line.formation(game.position), marked={b for _, b in moves})
-    send_photo(picture, "\n".join([*rows, "", "¿Está bien?"]),
-               [("✅ Sí", f"yes:{draft['id']}"), ("✏️ Corregir", f"fix:{draft['id']}")])
+    show_lineup(line, projections, game, "Lo que leí", line.formation(game.position),
+                "\n".join([*rows, "", "¿Está bien?"]),
+                [("✅ Sí", f"yes:{draft['id']}"), ("✏️ Corregir", f"fix:{draft['id']}")],
+                marked={b for _, b in moves})
 
 
 def verdict_mine(game):
@@ -265,9 +283,8 @@ def try_out(text):
         if o.possible:
             rows.append(f"Te quedarían {advisor.million(o.money)}.")
     marked = {b for _, b in o.moves} | set(changes["start"])
-    send_photo(pitch.draw_lineup(o.after, projections, game.bootstrap, "Tu prueba", subtitle,
-                                 note="En amarillo, los que entran.", marked=marked),
-               "\n".join(rows))
+    show_lineup(o.after, projections, game, "Tu prueba", subtitle, "\n".join(rows),
+                note="En amarillo, los que entran.", marked=marked)
 
 
 def record_done(text):

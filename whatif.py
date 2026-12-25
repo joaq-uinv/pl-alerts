@@ -7,6 +7,7 @@ import lineup as lu
 import planner
 from market import HIT_COST
 from names import Rejected, find_players, pick_one
+from pending import merge
 
 
 @dataclass
@@ -110,7 +111,8 @@ def parse(text, advice, bootstrap):
         out = pick_one(found[2], bootstrap, lambda p: p in owned, "no está en tu equipo.")
         mine = find_players(found[1], bootstrap) & set(owned)
         if not mine:
-            moves.append((out, pick_one(found[1], bootstrap)))
+            into = pick_one(found[1], bootstrap)
+            moves = [tuple(m) for m in merge([*moves, (out, into)])]
             continue
         into = pick_one(found[1], bootstrap, lambda p: p in owned)
         eleven = planner.apply(base.starters, moves)

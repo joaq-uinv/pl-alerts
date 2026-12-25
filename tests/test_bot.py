@@ -315,3 +315,19 @@ def test_hice_adds_up_and_deshacer_clears(world, monkeypatch, tmp_path):
     captures.save(deadline, "mine", lu.Lineup(ELEVEN, BENCH, 15, 14), datetime.now(timezone.utc))
     world.tell(kind="text", text="/deshacer")
     assert bot.pd.load(deadline)["moves"] == [] and "mine" not in captures.load(deadline)
+
+
+def test_probar_follows_a_player_bought_and_then_sold(world):
+    direct = world.tell(kind="text", text="/probar P21 por P8")
+    assert world.tell(kind="text", text="/probar P22 por P8, P21 por P22") == direct
+
+
+def test_replies_as_text_when_the_picture_cannot_be_sent(world, monkeypatch):
+    def broken(*_):
+        raise SystemExit("Telegram rejected the message")
+    monkeypatch.setattr(bot, "send_photo", broken)
+    text = world.tell(kind="text", text="/probar P21 por P8")
+    assert "Ganar:" in text and "MED: " in text
+    text = world.tell(kind="photo", file="f")
+    assert "¿Está bien?" in text and "Banco: " in text
+    assert [label for label, _ in world.sent[-1][1]] == ["✅ Sí", "✏️ Corregir"]
