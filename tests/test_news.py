@@ -41,6 +41,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(captures, "FILE", tmp_path / "captures.json")
     monkeypatch.setattr(news, "fetch", fetch)
     monkeypatch.setattr(news, "send", sent.append)
+    monkeypatch.setattr(news.predicted, "article", lambda *_: None)
 
     def hour(**changes):
         """One scheduled run after these players change; returns what was sent."""
@@ -111,9 +112,9 @@ def test_a_player_just_bought_is_not_news(world):
 
 def test_summary_covers_both_squads(world):
     world(p3=HURT, p20=HURT)
-    text, _ = news.summary(news.fetch("bootstrap"), EVENT, {"manager_id": 5, "league_id": 1})
+    text = news.summary(news.fetch("bootstrap"), EVENT, {"manager_id": 5, "league_id": 1})[0]
     assert "P3" in text and "P20" in text and "P4" not in text
-    assert "Pronóstico de titulares" in text
+    assert "todavía no publicó el pronóstico" in text
 
 
 def test_waits_while_the_new_gameweek_has_no_picks(world, monkeypatch):
@@ -137,7 +138,7 @@ def test_summary_shows_a_recovery_not_told_yet(world):
     world(p3=HURT)
     bootstrap = news.fetch("bootstrap")
     bootstrap["elements"][2] |= {"status": "a", "news": "", "chance_of_playing_next_round": 100}
-    text, _ = news.summary(bootstrap, EVENT, {"manager_id": 5, "league_id": 1})
+    text = news.summary(bootstrap, EVENT, {"manager_id": 5, "league_id": 1})[0]
     assert "🟢 <b>P3</b> (ONE): disponible" in text
 
 
@@ -147,5 +148,55 @@ def test_a_player_back_in_the_squad_is_still_followed(world):
     world()
     pending.save({"deadline": DEADLINE, "moves": [], "chip": None})
     assert "P3" in world(p3=HURT)
-    news.remember({}, "another deadline")
+    news.remember({}, {}, "another deadline")
     assert news.told() == {}
+
+
+@pytest.fixture
+def forecast(monkeypatch):
+    """Sets what the predicted line-ups article says about each player."""
+    def publish(said):
+        found = news.predicted.Article("https://pl.example/17", {1: "x"})
+        monkeypatch.setattr(news.predicted, "article", lambda *_: found)
+        monkeypatch.setattr(news.predicted, "mentions", lambda _a, _b, wanted: {
+            p: text for p, text in said.items() if p in wanted})
+    return publish
+
+
+def test_tells_once_what_the_article_says(world, forecast):
+    world()
+    forecast({3: "Podría <b> descansar.", 12: "Es duda.", 30: "Nadie lo tiene."})
+    text = world()
+    assert "<b>P3</b> (ONE), tuyo: Podría &lt;b&gt; descansar." in text
+    assert "<b>P12</b> (ONE), tuyo y de tu rival: Es duda." in text and "Nadie" not in text
+    assert "https://pl.example/17" in text and "El consejo no lo tiene en cuenta" in text
+    assert world() == ""
+    forecast({3: "Ya no descansa.", 12: "Es duda."})
+    text = world()
+    assert "Ya no descansa" in text and "P12" not in text
+
+
+def test_an_unreadable_article_does_not_stop_the_news(world, monkeypatch):
+    world()
+
+    def broken(*_):
+        raise TimeoutError
+    monkeypatch.setattr(news.predicted, "article", broken)
+    assert "P3" in world(p3=HURT)
+    text = news.summary(news.fetch("bootstrap"), EVENT, {"manager_id": 5, "league_id": 1})[0]
+    assert "No pude leer" in text
+
+
+def test_an_article_read_again_after_a_failure_is_not_repeated(world, forecast, monkeypatch):
+    forecast({3: "Podría descansar."})
+    assert "descansar" in world()
+    monkeypatch.setattr(news.predicted, "article", lambda *_: (_ for _ in ()).throw(OSError()))
+    assert world() == ""
+    forecast({3: "Podría descansar."})
+    assert world() == ""
+
+
+def test_summary_works_before_any_squad_is_public(world, forecast):
+    forecast({})
+    event = {**EVENT, "id": 1}
+    assert "🔮" in news.summary(news.fetch("bootstrap"), event, {"manager_id": 5, "league_id": 1})[0]

@@ -1,4 +1,6 @@
-"""Injuries, suspensions and doubts in the user's squad and the rival's, as FPL reports them.
+"""Injuries, suspensions, doubts and likely rotation in the user's squad and the rival's.
+
+The first three come from FPL, the last from the Premier League's predicted line-ups article.
 
 Usage: python news.py [--preview]
 Runs hourly and writes only when something changed since the last run.
@@ -14,11 +16,11 @@ import captures as cp
 import lineup as lu
 import pending as pd
 import planner
+import predicted
 from advisor import CONFIG, find_rival, next_event
 from clients import GameUpdating, fetch, send
 
 STATE = Path(__file__).with_name("news_state.json")
-LINEUPS = "https://www.fantasyfootballpundit.com/fantasy-premier-league-team-news/"
 
 PROBLEMS = {
     "knee injury": "Lesión de rodilla", "hamstring injury": "Lesión en los isquiotibiales",
@@ -139,33 +141,75 @@ def blocks(bootstrap, groups, current, wanted, otherwise=None):
     return result
 
 
+def saved_state():
+    return json.loads(STATE.read_text()) if STATE.exists() else {}
+
+
 def told():
-    return json.loads(STATE.read_text())["players"] if STATE.exists() else {}
+    return saved_state().get("players", {})
 
 
-def remember(current, deadline):
+def told_forecast(deadline):
+    """{player id as text: what the article said}. Each gameweek has its own article."""
+    saved = saved_state()
+    return saved.get("forecast", {}) if saved.get("deadline") == deadline else {}
+
+
+def remember(current, said, deadline):
     """Until the deadline, players who left a squad are kept: /deshacer can bring them back."""
-    saved = json.loads(STATE.read_text()) if STATE.exists() else {}
+    saved = saved_state()
     kept = saved["players"] if saved.get("deadline") == deadline else {}
     players = kept | {str(p): f for p, f in current.items()}
-    STATE.write_text(json.dumps({"deadline": deadline, "players": players}) + "\n")
+    forecast = told_forecast(deadline) | {str(p): text for p, text in said.items()}
+    STATE.write_text(json.dumps({"deadline": deadline, "players": players, "forecast": forecast},
+                                ensure_ascii=False) + "\n")
+
+
+def read_forecast(bootstrap, event, groups):
+    """(article, {player id: what it says}, problem). Without it, the rest of the news still goes."""
+    try:
+        article = predicted.article(bootstrap, event["id"])
+    except predicted.UNREADABLE as e:
+        print(f"Predicted line-ups not read: {e!r}")
+        return None, {}, "No pude leer el pronóstico de titulares de la Premier."
+    if article is None:
+        return None, {}, "La Premier todavía no publicó el pronóstico de titulares de esta fecha."
+    watched = {p for _, ids in groups for p in ids}
+    return article, predicted.mentions(article, bootstrap, watched), None
+
+
+def forecast_block(bootstrap, groups, article, said):
+    players = {p["id"]: p for p in bootstrap["elements"]}
+    clubs = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
+    mine, rival = (set(ids) for _, ids in [*groups, ("", ()), ("", ())][:2])
+    rows = []
+    for p, text in sorted(said.items(), key=lambda x: x[0] not in mine):
+        whose = " y ".join(["tuyo"] * (p in mine) + ["de tu rival"] * (p in rival))
+        rows.append(f"• <b>{escape(players[p]['web_name'], quote=False)}</b> "
+                    f"({clubs[players[p]['team']]}), {whose}: {escape(text, quote=False)}")
+    link = f'<a href="{escape(article.url)}">Nota completa</a>'
+    return "\n".join(["<b>🔮 Pronóstico de la Premier</b>",
+                      *(rows or ["No nombra a nadie de los dos equipos."]),
+                      f"{link}. Es una opinión. El consejo no lo tiene en cuenta."])
 
 
 def summary(bootstrap, event, config):
-    """Everyone with a problem or a change, for /noticias, and the facts told."""
+    """Everyone with a problem or a change, for /noticias, with the facts and forecasts told."""
     before = told()
 
     def matters(p):
         now = current[p]
-        return now["news"] or now["chance"] < 100 or now["risks"] or changed(before.get(str(p)), now)
+        return (now["news"] or now["chance"] < 100 or now["risks"]
+                or changed(before.get(str(p)), now))
 
     groups = squads(bootstrap, event, config)
     current = read(bootstrap, event, groups)
+    article, said, problem = read_forecast(bootstrap, event, groups)
     text = "\n\n".join([
         f"📰 <b>Novedades para la fecha {event['id']}</b>",
         *blocks(bootstrap, groups, current, matters, "🟢 Todos disponibles"),
-        f'<a href="{LINEUPS}">Pronóstico de titulares</a> (no es oficial, en inglés)'])
-    return text, current
+        forecast_block(bootstrap, groups, article, said) if article else problem])
+    return text, current, said
 
 
 def main(argv=None):
@@ -190,13 +234,20 @@ def main(argv=None):
     before = told()
     news = blocks(bootstrap, groups, current,
                   lambda p: changed(before.get(str(p)), current[p]))
+    if news:
+        news.append("Con /consejo ves cómo cambia el consejo.")
+    article, said, _ = read_forecast(bootstrap, event, groups)
+    already = told_forecast(event["deadline_time"])
+    fresh = {p: text for p, text in said.items() if already.get(str(p)) != text}
+    if fresh:
+        news.append(forecast_block(bootstrap, groups, article, fresh))
     if args.preview:
         print("\n\n".join(news) or "Nothing new.")
         return
     if news:
-        send("\n\n".join(["📰 <b>Novedades</b>", *news, "Con /consejo ves cómo cambia el consejo."]))
-    print(f"News sent: {len(news)} squads." if news else "Nothing new.")
-    remember(current, event["deadline_time"])
+        send("\n\n".join(["📰 <b>Novedades</b>", *news]))
+    print("News sent." if news else "Nothing new.")
+    remember(current, said, event["deadline_time"])
 
 
 if __name__ == "__main__":
