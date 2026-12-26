@@ -18,7 +18,7 @@ PAGE = """<p>Intro con Haaland.</p>
 <a href="#">Erling Haaland</a> &amp; otro. Vuelve <em>Matheus Nunes</em>.</p>
 <p><strong>Ver:</strong> <a href="x">Haaland descansa</a></p>
 <p><strong>Nottingham Forest:</strong> João Silva es duda. Silva no viajó.</p>
-<p><strong>Hull:</strong> Odegard sale. Odegardson entra.</p>"""
+<p><strong>Hull:</strong> Odegard sale. Odegardson entra, aunque dicen que no.</p>"""
 
 
 @pytest.fixture
@@ -72,3 +72,10 @@ def test_does_not_confuse_people_who_share_a_name(web, first, second, sentence, 
                                "second_name": second, "team": 1}]}
     article = predicted.Article("", {1: sentence})
     assert predicted.mentions(article, bootstrap, {1}) == ({1: sentence} if about else {})
+
+
+def test_waits_for_the_translation(site, monkeypatch):
+    english = "<p><strong>Hull:</strong> Odegard is out, so the rest of the team stays.</p>"
+    real = predicted.read
+    monkeypatch.setattr(predicted, "read", lambda url: english if "/es/" in url else real(url))
+    assert predicted.article(BOOTSTRAP, 17) is None

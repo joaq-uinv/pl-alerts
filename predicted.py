@@ -61,13 +61,15 @@ def paragraphs(page, bootstrap):
 
 
 def article(bootstrap, gameweek):
-    """The gameweek's Article, or None before it is published. Raises one of UNREADABLE."""
+    """The gameweek's Article, or None before it is out in Spanish. Raises one of UNREADABLE."""
     url = find(gameweek)
     if not url:
         return None
     clubs = paragraphs(read(url), bootstrap)
     if not clubs:
         raise ValueError(f"No clubs found in {url}")
+    if not any(" que " in text for text in clubs.values()):
+        return None     # the site serves the English text until the translation is ready
     return Article(url, clubs)
 
 
@@ -90,8 +92,8 @@ def known_as(player):
 def named(sentence, names, own):
     """Whether the sentence names the player. `own` are all the words in their full name.
 
-    One word alone is not enough next to a stranger's: "Enzo Maresca" is not Enzo Fernández. A short
-    form of the first name is not a stranger: "Ben White" is Benjamin White.
+    One word alone is not enough next to a stranger's: "Enzo Maresca" is not Enzo Fernández.
+    A short form of the first name is not a stranger: "Ben White" is Benjamin White.
     """
     text = words(sentence)
 
