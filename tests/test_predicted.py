@@ -46,3 +46,24 @@ def test_takes_only_the_sentences_about_each_player(site):
     said = predicted.mentions(predicted.article(BOOTSTRAP, 17), BOOTSTRAP, {1, 3, 4, 5})
     assert said == {1: "Podría descansar Erling Haaland & otro.", 4: "João Silva es duda.",
                     5: "Odegard sale."}
+
+
+@pytest.mark.parametrize("web, first, second, sentence, about", [
+    # Real sentences that name somebody else.
+    ("Enzo", "Enzo", "Fernández", "Sin duda, Enzo Maresca realizará rotaciones.", False),
+    ("Raya", "David", "Raya Martín", "Martin Zubimendi debería integrar la convocatoria.", False),
+    ("Bradley", "Conor", "Bradley", "Bradley Barcola también volverá.", False),
+    ("James", "Daniel", "James", "Es duda, igual que James Justin, por molestias.", False),
+    ("Haaland", "Erling", "Haaland", "Vuelve Alfie Haaland.", False),
+    # The same players, really named.
+    ("Enzo", "Enzo", "Fernández", "Puede volver Enzo.", True),
+    ("Enzo", "Enzo", "Fernández", "Enzo Fernandez descansa.", True),
+    ("James", "Daniel", "James", "Si James no llega, entra otro.", True),
+    ("N.Jackson", "Nicolas", "Jackson", "Podría salir Nicolas Jackson.", True),
+    ("Haaland", "Erling", "Haaland", "A menos que \"Haaland\" descanse.", True),
+])
+def test_does_not_confuse_people_who_share_a_name(web, first, second, sentence, about):
+    bootstrap = {"elements": [{"id": 1, "web_name": web, "first_name": first,
+                               "second_name": second, "team": 1}]}
+    article = predicted.Article("", {1: sentence})
+    assert predicted.mentions(article, bootstrap, {1}) == ({1: sentence} if about else {})

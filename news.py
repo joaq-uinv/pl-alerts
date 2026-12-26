@@ -128,7 +128,7 @@ def read(bootstrap, event, groups):
 
 
 def blocks(bootstrap, groups, current, wanted, otherwise=None):
-    """One block per squad with the `wanted` players. Empty ones say `otherwise`, or are left out."""
+    """One block per squad with the `wanted` players. If none, it says `otherwise` or is left out."""
     players = {p["id"]: p for p in bootstrap["elements"]}
     clubs = {t["id"]: t["short_name"] for t in bootstrap["teams"]}
     result = []
@@ -166,7 +166,7 @@ def remember(current, said, deadline):
 
 
 def read_forecast(bootstrap, event, groups):
-    """(article, {player id: what it says}, problem). Without it, the rest of the news still goes."""
+    """(article, {player id: what it says}, problem). The other news goes out without it."""
     try:
         article = predicted.article(bootstrap, event["id"])
     except predicted.UNREADABLE as e:
