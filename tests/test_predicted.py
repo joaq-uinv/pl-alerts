@@ -61,6 +61,11 @@ def test_takes_only_the_sentences_about_each_player(site):
     ("James", "Daniel", "James", "Si James no llega, entra otro.", True),
     ("N.Jackson", "Nicolas", "Jackson", "Podría salir Nicolas Jackson.", True),
     ("Haaland", "Erling", "Haaland", "A menos que \"Haaland\" descanse.", True),
+    # Nicknames, a common word and a curly apostrophe.
+    ("White", "Benjamin", "White", "Se espera que Ben White sea titular.", True),
+    ("Robertson", "Andrew", "Robertson", "Udogie podría sustituir a Andy Robertson.", True),
+    ("Rúben", "Rúben", "Santos Dias", "Lleva tres días entrenando.", False),
+    ("O'Reilly", "Nico", "O'Reilly", "Descansan Gvardiol o Nico O’Reilly.", True),
 ])
 def test_does_not_confuse_people_who_share_a_name(web, first, second, sentence, about):
     bootstrap = {"elements": [{"id": 1, "web_name": web, "first_name": first,

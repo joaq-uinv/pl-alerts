@@ -73,8 +73,9 @@ def article(bootstrap, gameweek):
 
 def words(text):
     """[(normalized word, starts with a capital)], with punctuation as words of its own."""
+    text = text.replace("’", "'")
     return [(normalize(w), w[0].isupper())
-            for w in re.findall(r"[^\W_]+(?:['’-][^\W_]+)*|[^\w\s]", text)]
+            for w in re.findall(r"[^\W_]+(?:['-][^\W_]+)*|[^\w\s]", text)]
 
 
 def known_as(player):
@@ -89,19 +90,23 @@ def known_as(player):
 def named(sentence, names, own):
     """Whether the sentence names the player. `own` are all the words in their full name.
 
-    One word alone is not enough next to a stranger's: "Enzo Maresca" is not Enzo Fernández.
+    One word alone is not enough next to a stranger's: "Enzo Maresca" is not Enzo Fernández. A short
+    form of the first name is not a stranger: "Ben White" is Benjamin White.
     """
     text = words(sentence)
 
     def stranger(i):
         return 0 <= i < len(text) and text[i][1] and text[i][0] not in own
 
-    for name in names:
-        for i in range(len(text) - len(name) + 1):
-            if tuple(w for w, _ in text[i:i + len(name)]) == name and (len(name) > 1 or not (
-                    stranger(i + 1) or i > 1 and stranger(i - 1))):
-                return True
-    return False
+    def short_form(i):
+        return text[i][0][:2] == own[0][:2]
+
+    def alone(i):
+        return (text[i][1] and not stranger(i + 1)
+                and not (i > 1 and stranger(i - 1) and not short_form(i - 1)))
+
+    return any(tuple(w for w, _ in text[i:i + len(name)]) == name and (len(name) > 1 or alone(i))
+               for name in names for i in range(len(text) - len(name) + 1))
 
 
 def mentions(found, bootstrap, wanted):
@@ -115,8 +120,8 @@ def mentions(found, bootstrap, wanted):
         names = known_as(p) - {n for q in teammates for n in known_as(q)}
         if not names:
             continue
-        own = {w for n in ("first_name", "second_name", "known_name")
-               for w, _ in words(p.get(n) or "")}
+        own = [w for n in ("first_name", "second_name", "known_name")
+               for w, _ in words(p.get(n) or "")]
         sentences = re.split(r"(?<=[.!?])\s+", found.clubs[p["team"]])
         about = [s for s in sentences if named(s, names, own)]
         if about:
