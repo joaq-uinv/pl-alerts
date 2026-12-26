@@ -28,7 +28,8 @@ bot's Cloudflare worker starts it every hour, so set up the bot to get notices o
 advice about 48 h and 24 h before the deadline, and again about 3 h before if the lineup,
 captain or a player's availability changed. The same run writes when FPL changes the injury,
 suspension or doubt of someone in your squad or your rival's, with the club's article if FPL
-links one. Set the manager, league and time zone in `config.json`.
+links one, and when the Premier League's predicted line-ups article names one of them. Set the
+manager, league and time zone in `config.json`.
 
 Transfers made for the next gameweek are not public. Tell the bot with
 `/hice De Cuyper por Vuskovic` and it sends the updated advice. Accents do not matter; if two
@@ -69,7 +70,7 @@ commands do not use Claude, so they work without credit:
 - `/probar Silva por Calafiori, capitán Groß`: how your odds change. The player coming in goes
   first; if he is not in your squad, it counts as a transfer.
 - `/goles`: the end-of-gameweek summary, at any time.
-- `/noticias`: who is injured, suspended or in doubt now, in both squads.
+- `/noticias`: who is injured, suspended, in doubt or may be rested now, in both squads.
 - `/hice` and `/deshacer`: record what you already did in FPL, or forget it.
 
 ## Local usage

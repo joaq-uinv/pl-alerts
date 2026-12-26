@@ -45,7 +45,8 @@ Podés probar varios cambios separados por comas, transferencias y "capitán Gro
 • /hice De Cuyper por Vuskovic: me contás una transferencia que ya hiciste en FPL y recalculo. \
 También "triple captain" o "wildcard".
 • /goles: equipos más goleadores y goleados, de local y de visitante, y sus jugadores principales.
-• /noticias: lesiones, sanciones y dudas de tu equipo y tu rival. Si algo cambia, te aviso solo.
+• /noticias: lesiones, sanciones, dudas y posibles rotaciones de tu equipo y tu rival. \
+Si algo cambia, te aviso solo.
 • /deshacer: olvido las transferencias, el chip y la formación que me contaste."""
 
 COMMANDS = {"consejo": "Ver el consejo actual", "probar": "Probar cambios sin guardar nada",
@@ -326,9 +327,9 @@ def show_goals():
 
 def show_news():
     game = Game()
-    text, current = news.summary(game.bootstrap, game.event, game.config)
+    text, current, said = news.summary(game.bootstrap, game.event, game.config)
     send(text)
-    news.remember(current, game.deadline)
+    news.remember(current, said, game.deadline)
 
 
 def show_help():

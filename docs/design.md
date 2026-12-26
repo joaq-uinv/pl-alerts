@@ -96,8 +96,10 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
 - Lineups are drawn with Pillow on the runner, with the shirts FPL serves. If a picture cannot be
   drawn or sent, the text spells out the lineups instead, so the advice always arrives.
 - `/hice` replaced the GitHub form for pending transfers: it is free and needs no other page.
-- News comes from FPL alone: it is free, needs no login, and links the club's article. Coaches'
-  likely changes have no free official source, so `/noticias` links a site that predicts lineups.
+- Injury news comes from FPL: it is free, needs no login, and links the club's article.
+- Likely rotation comes from the Premier League's weekly predicted line-ups article, in Spanish. The
+  bot finds it through the site's sitemap and quotes the sentences that name a player. If the site
+  changes, the FPL news still goes out. It is an opinion, so the projections do not use it.
 - `/probar` and the chat share `whatif.py`, so both give the same numbers.
 
 **Out of scope:** changing the team in FPL, voice messages, Bench Boost and Free Hit for the user.
