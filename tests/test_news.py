@@ -200,3 +200,38 @@ def test_summary_works_before_any_squad_is_public(world, forecast):
     forecast({})
     event = {**EVENT, "id": 1}
     assert "🔮" in news.summary(news.fetch("bootstrap"), event, {"manager_id": 5, "league_id": 1})[0]
+
+
+def squad(*players):
+    return {"elements": list(players), "teams": [{"id": 1, "name": "One & Co", "short_name": "ONE"},
+                                                 {"id": 2, "name": "Two", "short_name": "TWO"}]}
+
+
+def test_one_club_lists_its_whole_squad(monkeypatch):
+    monkeypatch.setattr(news.predicted, "article", lambda *_: news.predicted.Article(
+        "https://pl.example/a", {1: "P1 vuelve & P3 descansa."}))
+    text = news.club_summary(squad(
+        player(1, goals_scored=6, assists=2), player(2, **HURT, goals_scored=1, assists=1),
+        player(3, news="Suspended until 2 Jan", chance_of_playing_next_round=0, status="s"),
+        player(4, news="Has joined Two permanently", chance_of_playing_next_round=0, status="u",
+               goals_scored=9), player(5, team=2, **HURT)), EVENT, 1)
+    assert text.startswith("📰 <b>One &amp; Co</b>, novedades para la fecha 17")
+    assert "Bajas y dudas: <b>2</b>. Suman 2 de los 10 goles y asistencias" in text
+    assert text.index("P3</b>: Suspendido") < text.index("P2</b>: Lesión")
+    assert "P1</b>" not in text and "P4" not in text and "P5" not in text
+    assert "P1 vuelve &amp; P3 descansa." in text and "https://pl.example/a" in text
+
+
+def test_one_club_without_news_or_forecast(monkeypatch):
+    def broken(*_):
+        raise OSError
+    monkeypatch.setattr(news.predicted, "article", broken)
+    text = news.club_summary(squad(player(1)), EVENT, 1)
+    assert "🟢 Todos disponibles" in text and "Bajas" not in text and "No pude leer" in text
+
+
+def test_one_club_always_fits_in_a_message(monkeypatch):
+    monkeypatch.setattr(news.predicted, "article", lambda *_: news.predicted.Article(
+        "https://pl.example/a", {1: "palabra " * 900}))
+    text = news.club_summary(squad(*(player(p, **HURT) for p in range(1, 41))), EVENT, 1)
+    assert "…y 22 más" in text and "palabra…" in text and len(text) < 4096

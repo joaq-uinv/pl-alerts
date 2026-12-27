@@ -81,3 +81,19 @@ def test_players_who_left_are_not_main_players():
     gone = [{**p, "status": "u" if p["id"] == 10 else "a"} for p in BASE["elements"]]
     text = clubs.messages({**BASE, "elements": gone}, FIXTURES, LIVES, 2)[0]
     assert "• Eleven" in text and "• Ten" not in text and "4 goles" in text
+
+
+def test_one_club_shows_its_own_season():
+    text = clubs.club_message(BASE, FIXTURES, LIVES, 2, 1)
+    assert text.startswith("⚽ <b>One</b>, hasta la fecha 2")
+    assert "Goles hechos: <b>4</b> (1.º equipo más goleador)" in text
+    assert "Goles recibidos: <b>2</b> (2.º equipo menos goleado)" in text
+    recent = text.split("<b>Últimos partidos</b>\n")[1].splitlines()
+    assert recent[:2] == ["Fecha 2: 1-2 contra Two &amp; Co, de visitante",
+                          "Fecha 1: 3-0 contra Two &amp; Co, de local"]
+    assert "Fecha 3" not in text and "• Ten: 3 G, 0 A" in text
+
+
+def test_a_club_that_has_not_played():
+    text = clubs.club_message(BASE, FIXTURES, LIVES, 2, 3)
+    assert "Todavía no jugó" in text and "Todavía nadie hizo goles" in text

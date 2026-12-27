@@ -1,11 +1,16 @@
 """Finding players and clubs by the names people type."""
 import unicodedata
+from difflib import get_close_matches
 
 
 class Rejected(Exception):
     """The request makes no sense; the message is shown to the user, in Spanish."""
 
 SPECIAL = str.maketrans({"ø": "o", "đ": "d", "ł": "l", "æ": "ae", "œ": "oe", "ı": "i", "ð": "d"})
+
+# Full names of the clubs FPL abbreviates.
+CLUB_NAMES = {"Nott'm Forest": "Nottingham Forest", "Man Utd": "Manchester United",
+              "Man City": "Manchester City", "Spurs": "Tottenham"}
 
 
 def normalize(text):
@@ -45,3 +50,21 @@ def find_clubs(entry, bootstrap):
     wanted = normalize(entry)
     return {t["id"] for t in bootstrap["teams"]
             if wanted in (normalize(t["name"]), normalize(t["short_name"]))}
+
+
+def pick_club(entry, bootstrap):
+    """The only club the text can mean: "ars", "palace", "man u". Otherwise it says which ones."""
+    wanted, names = normalize(entry), {}
+    for t in bootstrap["teams"]:
+        full = CLUB_NAMES.get(t["name"], t["name"])
+        names[t["id"]] = [normalize(n) for n in (t["name"], t["short_name"], full)]
+    found = find_clubs(entry, bootstrap) or {
+        club for club, known in names.items()
+        if any(f" {name}".find(f" {wanted}") >= 0 for name in known)}
+    if len(found) == 1:
+        return found.pop()
+    close = get_close_matches(wanted, [n for known in names.values() for n in known], 3, 0.6)
+    options = found or {c for c, known in names.items() if set(close) & set(known)} or set(names)
+    listed = ", ".join(sorted(t["name"] for t in bootstrap["teams"] if t["id"] in options))
+    problem = "puede ser más de un equipo" if found else "no encontré ese equipo"
+    raise Rejected(f"{entry}: {problem}. Probá con: {listed}.")
