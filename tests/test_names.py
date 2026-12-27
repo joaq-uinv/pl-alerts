@@ -10,6 +10,7 @@ BOOTSTRAP = {"teams": [{"id": n, "name": name, "short_name": short} for n, (name
 @pytest.mark.parametrize("text, club", [
     ("Arsenal", 1), ("ars", 1), (" ÁRSENAL ", 1), ("man u", 3), ("Manchester United", 3),
     ("city", 2), ("new", 4), ("forest", 5), ("Nottingham", 5), ("tottenham", 6), ("spurs", 6),
+    ("Newcastle United", 4), ("Tottenham Hotspur", 6),
 ])
 def test_finds_a_club_by_the_names_people_type(text, club):
     assert pick_club(text, BOOTSTRAP) == club

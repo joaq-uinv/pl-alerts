@@ -4,6 +4,7 @@ Usage: python clubstats.py
 Runs hourly and rewrites a file only when its content changed. docs/design.md describes both.
 """
 import json
+import time
 import urllib.request
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +14,7 @@ from pathlib import Path
 import alerts
 import clubs
 import news
+import predicted
 from advisor import next_event
 from clients import GameUpdating, fetch
 
@@ -20,6 +22,7 @@ DATA = Path(__file__).with_name("data")
 GOALS, NEWS = DATA / "goals.json", DATA / "news.json"
 # The data behind the Premier League's site. FPL does not say which assist goes with which goal.
 EVENTS = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v1/matches/{}/events"
+READING_TIME = 60            # seconds for all the matches; the rest wait for the next run
 KINDS = {"Goal": "goal", "Penalty": "penalty", "Own": "own"}
 SIDES = {"home": ("h", "a"), "away": ("a", "h")}
 
@@ -30,7 +33,7 @@ def match_events(code):
     try:
         with urllib.request.urlopen(request, timeout=15) as r:
             return json.load(r)
-    except (OSError, ValueError) as e:
+    except predicted.UNREADABLE as e:
         print(f"Goals of match {code} not read: {e!r}")
         return None
 
@@ -62,9 +65,28 @@ def plain(fixture, side):
                for _ in range(n)])
 
 
-def match(fixture, by_code):
-    score = {"home": fixture["team_h_score"], "away": fixture["team_a_score"]}
-    events = match_events(fixture["code"]) if any(score.values()) else {}
+def score_of(fixture):
+    return {"home": fixture["team_h_score"], "away": fixture["team_a_score"]}
+
+
+def fpl_assists(fixture):
+    return {side: [p for p, n in stat(fixture, "assists", own) for _ in range(n)]
+            for side, (own, _) in SIDES.items()}
+
+
+def unchanged(old, fixture):
+    """Whether FPL still says what it said when the match was read. It corrects some later."""
+    def scorers(goals):
+        return {side: sorted((g["player"], g["kind"] == "own") for g in goals[side])
+                for side in SIDES}
+    return (old["score"] == score_of(fixture) and old["fpl_assists"] == fpl_assists(fixture)
+            and scorers(old["goals"]) == scorers({side: plain(fixture, side) for side in SIDES}))
+
+
+def match(fixture, by_code, until):
+    score = score_of(fixture)
+    readable = any(score.values()) and time.monotonic() < until
+    events = match_events(fixture["code"]) if readable else {}
     goals = {side: detailed(events, side, score[side], by_code) if score[side] else []
              for side in SIDES}
     complete = None not in goals.values()
@@ -73,8 +95,7 @@ def match(fixture, by_code):
             "complete": complete,
             "goals": goals if complete else {side: plain(fixture, side) for side in SIDES},
             # FPL gives more assists than the official ones, such as for winning a penalty.
-            "fpl_assists": {side: [p for p, n in stat(fixture, "assists", own) for _ in range(n)]
-                            for side, (own, _) in SIDES.items()}}
+            "fpl_assists": fpl_assists(fixture)}
 
 
 def expected_goals(bootstrap, fixtures, lives, gameweek):
@@ -100,13 +121,15 @@ def goals_data(bootstrap, gameweek, known=()):
     by_code = {p["code"]: p["id"] for p in bootstrap["elements"]}
     done = {m["id"]: m for m in known if m["complete"]}
 
-    def same(f):
+    until = time.monotonic() + READING_TIME
+
+    def current(f):
         old = done.get(f["id"])
-        return old and old["score"] == {"home": f["team_h_score"], "away": f["team_a_score"]}
+        return old if old and unchanged(old, f) else match(f, by_code, until)
 
     played = sorted(clubs.played(fixtures, gameweek), key=lambda f: (f["kickoff_time"], f["id"]))
     with ThreadPoolExecutor(6) as pool:
-        matches = list(pool.map(lambda f: done[f["id"]] if same(f) else match(f, by_code), played))
+        matches = list(pool.map(current, played))
     outputs = clubs.contributions(bootstrap, fixtures, lives, gameweek)
     named = {p for m in matches for goals in m["goals"].values() for g in goals
              for p in (g["player"], g.get("assist"))}
@@ -160,6 +183,8 @@ def save(path, content):
 
 def main():
     bootstrap = fetch("bootstrap-static/")
+    if event := next_event(bootstrap):
+        print(f"News: {'saved' if save(NEWS, news_data(bootstrap, event)) else 'no change'}.")
     gameweek = alerts.latest_gameweek(bootstrap["events"])
     old = saved(GOALS)
     if old.get("season") != alerts.season_name(bootstrap["events"]):
@@ -168,8 +193,6 @@ def main():
             not m["complete"] and m["gameweek"] == gameweek for m in old["matches"])):
         changed = save(GOALS, goals_data(bootstrap, gameweek, old.get("matches", ())))
         print(f"Goals up to gameweek {gameweek}: {'saved' if changed else 'no change'}.")
-    if event := next_event(bootstrap):
-        print(f"News: {'saved' if save(NEWS, news_data(bootstrap, event)) else 'no change'}.")
 
 
 if __name__ == "__main__":

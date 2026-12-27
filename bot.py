@@ -4,6 +4,7 @@ Usage: UPDATE='{"id": 1, "kind": "text", "text": "..."}' python bot.py
 """
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
@@ -320,6 +321,11 @@ def forget():
          "En FPL no cambió nada. Con /consejo ves el consejo de nuevo.")
 
 
+def club_in(text):
+    """What comes after a command. In a group, Telegram adds the bot's name: "/goles@MyBot"."""
+    return re.sub(r"^/[a-z]+(@\w+)?", "", text).strip()
+
+
 def show_goals(club=""):
     """The /goles command, about every club or only the one written after it."""
     bootstrap = fetch("bootstrap-static/")
@@ -375,9 +381,9 @@ def handle(update, state):
     elif text.startswith("/hice"):
         record_done(text.removeprefix("/hice"))
     elif text.startswith("/goles"):
-        show_goals(text.removeprefix("/goles").strip())
+        show_goals(club_in(text))
     elif text.startswith("/noticias"):
-        show_news(text.removeprefix("/noticias").strip())
+        show_news(club_in(text))
     elif text.startswith("/deshacer"):
         forget()
     elif text.startswith("/"):

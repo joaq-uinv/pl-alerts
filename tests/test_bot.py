@@ -374,4 +374,6 @@ def test_goles_and_noticias_can_be_about_one_club(world, monkeypatch):
     assert world.tell(kind="text", text="/goles club 7") == "goles de 7"
     assert world.tell(kind="text", text="/noticias C07") == "noticias de 7"
     assert world.tell(kind="text", text="/goles") == "goles de None"
+    assert world.tell(kind="text", text="/goles@MyBot") == "goles de None"
+    assert world.tell(kind="text", text="/goles@MyBot Club 7") == "goles de 7"
     assert "no encontré ese equipo" in world.tell(kind="text", text="/goles Boca")

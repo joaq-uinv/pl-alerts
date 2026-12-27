@@ -61,6 +61,8 @@ def pick_club(entry, bootstrap):
     found = find_clubs(entry, bootstrap) or {
         club for club, known in names.items()
         if any(f" {name}".find(f" {wanted}") >= 0 for name in known)}
+    found = found or {club for club, known in names.items()     # "Leeds United" is "Leeds" in FPL
+                      if any(f"{wanted} ".startswith(f"{name} ") for name in known)}
     if len(found) == 1:
         return found.pop()
     close = get_close_matches(wanted, [n for known in names.values() for n in known], 3, 0.6)

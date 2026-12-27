@@ -135,3 +135,38 @@ def test_before_the_first_gameweek_only_the_news(world):
     world.base = {**BASE, "events": [EVENT]}
     clubstats.main()
     assert clubstats.NEWS.exists() and not clubstats.GOALS.exists()
+
+
+def next_gameweek(world):
+    world.base = {**BASE, "events": [BASE["events"][0], {**EVENT, "is_next": False, "finished": True,
+                                                         "data_checked": True}]}
+
+
+def test_a_match_fpl_corrected_is_read_again(world):
+    world.run()
+    world.events = {**EVENTS, "homeTeam": {"goals": [goal(10, 7), goal(20, 30, "Own"), goal(10, 50)]}}
+    stats = [{"identifier": "goals_scored", "h": [{"element": 10, "value": 2}], "a": []},
+             *fixture()["stats"][1:]]
+    world.fixture = fixture(stats=stats)
+    next_gameweek(world)
+    assert [g["player"] for g in world.run()[0]["matches"][0]["goals"]["home"]] == [10, 20, 10]
+
+
+def test_a_match_that_did_not_change_is_not_read_again(world):
+    world.run()
+    next_gameweek(world)
+    clubstats.main()
+    assert world.reads == 1
+
+
+def test_reading_matches_has_a_time_limit(world, monkeypatch):
+    monkeypatch.setattr(clubstats, "READING_TIME", -1)
+    [match] = world.run()[0]["matches"]
+    assert world.reads == 0 and not match["complete"] and len(match["goals"]["home"]) == 3
+
+
+def test_a_cut_off_answer_counts_as_unreadable(monkeypatch):
+    def cut(*_, **__):
+        raise clubstats.predicted.http.client.IncompleteRead(b"")
+    monkeypatch.setattr(clubstats.urllib.request, "urlopen", cut)
+    assert clubstats.match_events(900) is None
