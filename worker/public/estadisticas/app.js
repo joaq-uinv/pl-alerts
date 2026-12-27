@@ -1,7 +1,7 @@
 // The page the bot opens from /goles and /noticias. The address says what to show:
 // ?equipo=<club id>&ver=goles|noticias
 import { bars, decimal, el, fill, lines, table } from "./charts.js";
-import { availability, clubMatches, contributors, detail, minute, mostAbsences, progress, venues } from "./model.js";
+import { availability, clubMatches, contributors, detail, minute, mostAbsences, progress, sameSeason, venues } from "./model.js";
 
 // For local work: ?datos=/data/ reads files served next to the page.
 const local = ["localhost", "127.0.0.1"].includes(location.hostname)
@@ -23,7 +23,7 @@ function connectTelegram() {
   const theme = () => {
     document.documentElement.dataset.theme = app.colorScheme;
     const page = getComputedStyle(document.documentElement).getPropertyValue("--page").trim();
-    if (app.isVersionAtLeast("6.1")) { app.setHeaderColor(page); app.setBackgroundColor(page); }
+    if (app.isVersionAtLeast("6.9")) { app.setHeaderColor(page); app.setBackgroundColor(page); }
   };
   app.ready();
   app.expand();
@@ -267,6 +267,7 @@ async function start() {
   state.failed = [goals, news].some((r) => r.status === "rejected");
   state.goals = goals.value ?? null;
   state.news = news.value ?? null;
+  if (!sameSeason(state.goals, state.news)) state.goals = null;
   state.clubs = (state.goals ?? state.news)?.clubs;
   if (!state.clubs) {
     say(state.failed ? "No pude leer los datos. Fijate tu conexión y probá de nuevo."

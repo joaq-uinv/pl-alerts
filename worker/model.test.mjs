@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { availability, clubMatches, contributors, detail, letters, minute, mostAbsences, progress, venues }
+import { availability, clubMatches, contributors, detail, letters, minute, mostAbsences, progress, sameSeason,
+  venues }
   from "./public/estadisticas/model.js";
 
 const clubs = [{ id: 1, name: "One", short: "ONE" }, { id: 2, name: "Two", short: "TWO" }];
@@ -32,6 +33,11 @@ test("each goal says who assisted, or why nobody did, or nothing if it is not kn
   assert.equal(detail(goal(10, null)), "sin asistencia");
   assert.equal(detail(second.conceded[0]), "");
   assert.deepEqual([minute(goal(1, null)), minute({ minute: 45, added: 2 }), minute({})], ["10′", "45+2′", ""]);
+});
+
+test("last season's goals do not go with this season's news", () => {
+  const [old, now] = [{ season: "2026-27" }, { season: "2027-28" }];
+  assert.deepEqual([sameSeason(old, now), sameSeason(now, now), sameSeason(old, null)], [false, true, true]);
 });
 
 test("a small cube always has letters", () => {

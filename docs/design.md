@@ -123,6 +123,7 @@ workflow. `clubstats.py` writes them hourly, and only when something changed.
 - `players`: goals, FPL assists and minutes at home and away for their current club.
 
 **`data/news.json`**, for the next gameweek
+- `season`: until a new season's first gameweek ends, `goals.json` is still the previous one's.
 - `clubs`: `involved`, the squad's goals and FPL assists, and `players` with news: `chance` of
   playing, `text` in Spanish, `booked` if the next yellow card means a ban, `involved` and the club's `link`.
 

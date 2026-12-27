@@ -285,7 +285,8 @@ export function createScene(container, { slots, onpick, onzoom }) {
       const on = i === chosen, hidden = !on && (view.close > 0.35 || gap < 12);
       c.scored.hidden = hidden || (!on && !c.match.scored.length && c.match.conceded.length > 0);
       if (c.conceded) c.conceded.hidden = hidden;
-      c.code.hidden = hidden || (!on && gap < 24);
+      // The chosen one is written larger, so it needs more room than the rest.
+      c.code.hidden = hidden || (!on && gap < (Math.abs(i - chosen) === 1 ? 40 : 24));
     });
   }
 

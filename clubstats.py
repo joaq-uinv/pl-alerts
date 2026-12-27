@@ -175,7 +175,8 @@ def news_data(bootstrap, event):
                 "involved": news.involved(p),
                 "link": news.club_link(p)}
                 for p, now in news.club_news(bootstrap, event, t["id"])]})
-    return {"gameweek": event["id"], "deadline": event["deadline_time"], "clubs": result}
+    return {"season": alerts.season_name(bootstrap["events"]), "gameweek": event["id"],
+            "deadline": event["deadline_time"], "clubs": result}
 
 
 def saved(path):

@@ -14,6 +14,9 @@ function without(all, some) {
   return left;
 }
 
+/** Between seasons the goals file is still the last one's, and FPL gives clubs new ids. */
+export const sameSeason = (goals, news) => !news?.season || goals?.season === news.season;
+
 /** A club's matches in order, seen from its side. */
 export function clubMatches(data, club) {
   const byId = new Map(data.clubs.map((c) => [c.id, c]));
