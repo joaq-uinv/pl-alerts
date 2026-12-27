@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Estadísticas por equipo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header id="top">
+    <label for="club">Equipo</label>
+    <select id="club" disabled><option>Cargando…</option></select>
+    <div role="tablist" aria-label="Qué ver">
+      <button role="tab" id="tab-goles" aria-controls="goles" aria-selected="true">Goles</button>
+      <button role="tab" id="tab-noticias" aria-controls="noticias" aria-selected="false" tabindex="-1">Noticias</button>
+    </div>
+  </header>
+  <main>
+    <p id="status" role="status">Cargando los datos…</p>
+    <section role="tabpanel" id="goles" aria-labelledby="tab-goles" hidden>
+      <div id="stage">
+        <h1 id="goals-title"></h1>
+        <div id="pitch" tabindex="0" role="group" aria-label="La temporada en la cancha. Con las flechas izquierda y derecha cambiás de partido."></div>
+        <div id="controls">
+          <div class="key"><span class="home">Local</span><span class="away">Visitante</span></div>
+          <div class="buttons">
+            <button id="zoom"></button>
+            <button id="solid" aria-pressed="true">3D</button>
+            <button id="flat" aria-pressed="false">Plana</button>
+          </div>
+        </div>
+        <section id="match" aria-live="polite" aria-label="Partido elegido"></section>
+        <p class="hint">Cada cubo es un gol: sobre el césped los hechos, colgando del borde los recibidos. Tocá un partido para acercarte y arrastrá para girar.</p>
+      </div>
+      <div class="charts">
+        <section id="venues"></section>
+        <section id="expected"></section>
+        <section id="scorers"></section>
+        <section id="matches"></section>
+      </div>
+      <p class="source" id="goals-source"></p>
+    </section>
+    <section role="tabpanel" id="noticias" aria-labelledby="tab-noticias" hidden>
+      <h1 id="news-title"></h1>
+      <div class="charts">
+        <section id="absences"></section>
+        <section id="weight"></section>
+        <section id="ranking"></section>
+      </div>
+      <p class="source" id="news-source"></p>
+    </section>
+  </main>
+  <noscript>Esta página necesita JavaScript. En el chat, /goles y /noticias dan lo mismo en texto.</noscript>
+</body>
+</html>

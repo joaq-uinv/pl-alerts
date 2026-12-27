@@ -29,3 +29,12 @@ def test_album_attaches_every_picture(monkeypatch):
 def test_scheduled_review_runs_without_pillow():
     code = "import sys; sys.modules['PIL'] = None; import alerts, review"
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_a_page_opens_inside_telegram_only_in_private_chats(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "7")
+    [row] = clients._keyboard([("Sí", "yes:1"), ("Ver", "https://a.b/")])["reply_markup"]["inline_keyboard"]
+    assert row == [{"text": "Sí", "callback_data": "yes:1"},
+                   {"text": "Ver", "web_app": {"url": "https://a.b/"}}]
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "-100")
+    assert clients._button("Ver", "https://a.b/") == {"text": "Ver", "url": "https://a.b/"}

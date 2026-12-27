@@ -167,13 +167,16 @@ def news_data(bootstrap, event):
     for t in bootstrap["teams"]:
         squad = [p for p in bootstrap["elements"] if p["team"] == t["id"] and p["status"] != "u"]
         result.append({
-            "id": t["id"], "involved": sum(map(news.involved, squad)),
+            "id": t["id"], "name": t["name"], "short": t["short_name"],
+            "involved": sum(map(news.involved, squad)),
             "players": [{
                 "name": p["web_name"], "status": p["status"], "chance": now["chance"],
-                "text": news.reason(now), "involved": news.involved(p),
+                "text": news.reason(now), "booked": "suspension_risk" in now["risks"],
+                "involved": news.involved(p),
                 "link": news.club_link(p)}
                 for p, now in news.club_news(bootstrap, event, t["id"])]})
-    return {"gameweek": event["id"], "deadline": event["deadline_time"], "clubs": result}
+    return {"season": alerts.season_name(bootstrap["events"]), "gameweek": event["id"],
+            "deadline": event["deadline_time"], "clubs": result}
 
 
 def saved(path):

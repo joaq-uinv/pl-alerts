@@ -123,8 +123,9 @@ workflow. `clubstats.py` writes them hourly, and only when something changed.
 - `players`: goals, FPL assists and minutes at home and away for their current club.
 
 **`data/news.json`**, for the next gameweek
+- `season`: until a new season's first gameweek ends, `goals.json` is still the previous one's.
 - `clubs`: `involved`, the squad's goals and FPL assists, and `players` with news: `chance` of
-  playing, `text` in Spanish, `involved` and the club's `link`.
+  playing, `text` in Spanish, `booked` if the next yellow card means a ban, `involved` and the club's `link`.
 
 **Decisions**
 - FPL does not say which assist goes with which goal. The data behind the Premier League's site
@@ -133,3 +134,28 @@ workflow. `clubstats.py` writes them hourly, and only when something changed.
 - In gameweeks 1-16 of 2026-27 the two agreed on all 160 scores and on all scorers but one. The site
   gives 308 assists and FPL 405.
 - Only clubs' public data is written, nothing about the user's squad.
+
+# Design: charts
+
+**Purpose:** show a club's goals and news as charts, starting with its season on a 3D pitch.
+
+**Flow:** the bot's button → `/estadisticas/` on the Cloudflare worker → `data/*.json` read
+from this public repository. `?equipo=<club id>&ver=goles|noticias` says what to open.
+
+**Files**, in `worker/public/estadisticas/`
+- `model.js`: turns the data into what each chart shows. It has no page code, so Node tests it.
+- `scene.js`: the pitch, with three.js. `charts.js`: the flat charts and their tables.
+- `app.js`: loads the data, keeps the club, the view and the match, and talks to Telegram.
+
+**Decisions**
+- It opens inside Telegram instead of being a separate app: nothing to install, and the bot can open
+  it at the right club. It is a plain page, so it works in any browser and could become a PWA.
+- The commands still answer with the same text. The page adds to the chat; it does not replace it.
+- The button next to the message box stays the list of commands. Telegram allows only one.
+- Cloudflare serves the page on its own, so it does not use up the worker's requests. The webhook
+  stays at `/`. The worker tells the bot its address, so there is nothing to configure.
+- No build step: the browser runs the files as they are. three.js and the fonts are copied in, so
+  the page does not depend on other sites, except Telegram's own script inside Telegram.
+- Every chart has its numbers in a table. Without WebGL the matches are read one by one.
+  Animations stop for people who ask their device for less motion.
+- Anyone with the address can open it. It shows only public data about clubs.

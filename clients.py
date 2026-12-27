@@ -47,10 +47,18 @@ def telegram(method, files=None, **payload):
         raise SystemExit(f"Telegram rejected the message ({e.code}): {detail}") from None
 
 
+def _button(label, data):
+    if not data.startswith("https://"):
+        return {"text": label, "callback_data": data}
+    # A page opens inside Telegram, except in groups, where Telegram only allows a plain link.
+    private = not os.environ["TELEGRAM_CHAT_ID"].startswith("-")
+    return {"text": label, **({"web_app": {"url": data}} if private else {"url": data})}
+
+
 def _keyboard(buttons):
-    """`buttons` is a row of (label, data) pairs shown under the message."""
+    """`buttons` is a row of (label, data or address of a page) pairs shown under the message."""
     return {"reply_markup": {"inline_keyboard": [
-        [{"text": label, "callback_data": data} for label, data in buttons]]}} if buttons else {}
+        [_button(*b) for b in buttons]]}} if buttons else {}
 
 
 def send(text, buttons=None):

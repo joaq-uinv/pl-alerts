@@ -326,23 +326,34 @@ def club_in(text):
     return re.sub(r"^/[a-z]+(@\w+)?", "", text).strip()
 
 
-def show_goals(club=""):
+def charts(app, view, club=None):
+    """The button that opens the charts. `app` is their address, which the worker sends."""
+    query = f"?ver={view}" + (f"&equipo={club}" if club else "")
+    return [("📊 Ver gráficos", app + query)] if app else None
+
+
+def show_goals(club="", app=None):
     """The /goles command, about every club or only the one written after it."""
     bootstrap = fetch("bootstrap-static/")
     club = pick_club(club, bootstrap) if club else None
-    for text in alerts.current_messages(bootstrap, club) or [
-            "Todavía no terminó ninguna fecha de esta temporada."]:
+    texts = alerts.current_messages(bootstrap, club)
+    if not texts:
+        send("Todavía no terminó ninguna fecha de esta temporada.")
+        return
+    for text in texts[:-1]:
         send(text)
+    send(texts[-1], charts(app, "goles", club))
 
 
-def show_news(club=""):
+def show_news(club="", app=None):
     """The /noticias command, about both squads or only the club written after it."""
     game = Game()
     if club:
-        send(news.club_summary(game.bootstrap, game.event, pick_club(club, game.bootstrap)))
+        club = pick_club(club, game.bootstrap)
+        send(news.club_summary(game.bootstrap, game.event, club), charts(app, "noticias", club))
         return
     text, current, said = news.summary(game.bootstrap, game.event, game.config)
-    send(text)
+    send(text, charts(app, "noticias"))
     news.remember(current, said, game.deadline)
 
 
@@ -381,9 +392,9 @@ def handle(update, state):
     elif text.startswith("/hice"):
         record_done(text.removeprefix("/hice"))
     elif text.startswith("/goles"):
-        show_goals(club_in(text))
+        show_goals(club_in(text), update.get("app"))
     elif text.startswith("/noticias"):
-        show_news(club_in(text))
+        show_news(club_in(text), update.get("app"))
     elif text.startswith("/deshacer"):
         forget()
     elif text.startswith("/"):
