@@ -180,3 +180,18 @@ def test_an_older_match_without_detail_is_retried_every_run(world):
         {**saved["matches"][0], "gameweek": 0}]}))
     world.events = EVENTS
     assert world.run()[0]["matches"][0]["complete"]
+
+
+def test_a_failed_second_reading_keeps_the_detail(world):
+    [before] = world.run()[0]["matches"]
+    stats = [{**s, "h": s["h"][:1]} if s["identifier"] == "assists" else s
+             for s in world.fixture["stats"]]
+    world.fixture, world.events = {**world.fixture, "stats": stats}, None
+    assert world.run()[0]["matches"] == [before]
+
+
+@pytest.mark.parametrize("time, period, minute", [
+    ("46", "FirstHalf", {"minute": 45, "added": 1}), ("46", "SecondHalf", {"minute": 46}),
+    ("93", "SecondHalf", {"minute": 90, "added": 3}), ("7", None, {"minute": 7})])
+def test_added_time_belongs_to_its_half(time, period, minute):
+    assert clubstats.minute({"time": time, "period": period}) == minute

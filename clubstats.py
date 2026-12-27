@@ -23,6 +23,7 @@ GOALS, NEWS = DATA / "goals.json", DATA / "news.json"
 # The data behind the Premier League's site. FPL does not say which assist goes with which goal.
 EVENTS = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v1/matches/{}/events"
 READING_TIME = 60            # seconds for all the matches; the rest wait for the next run
+HALVES = {"FirstHalf": 45, "SecondHalf": 90}
 KINDS = {"Goal": "goal", "Penalty": "penalty", "Own": "own"}
 SIDES = {"home": ("h", "a"), "away": ("a", "h")}
 
@@ -44,11 +45,16 @@ def stat(fixture, name, side):
             for x in s[side]]
 
 
+def minute(goal):
+    """The minute, with the time added at the end of the half apart: 46 in the first is 45+1."""
+    time, end = int(goal["time"]), HALVES.get(goal.get("period"), 90)
+    return {"minute": min(time, end), **({"added": time - end} if time > end else {})}
+
+
 def detailed(events, side, score, by_code):
     """The goals in order, with minute and assist, or None if they do not add up to the score."""
     try:
-        goals = [{"player": by_code[int(g["playerId"])], "kind": KINDS[g["goalType"]],
-                  "minute": int(g["time"]),
+        goals = [{"player": by_code[int(g["playerId"])], "kind": KINDS[g["goalType"]], **minute(g),
                   "assist": by_code[int(g["assistPlayerId"])] if g.get("assistPlayerId") else None}
                  for g in sorted(events[f"{side}Team"]["goals"], key=lambda g: g["timestamp"])]
     except (KeyError, TypeError, ValueError):
@@ -125,7 +131,11 @@ def goals_data(bootstrap, gameweek, known=()):
 
     def current(f):
         old = done.get(f["id"])
-        return old if old and unchanged(old, f) else match(f, by_code, until)
+        if old and unchanged(old, f):
+            return old
+        new = match(f, by_code, until)
+        # A failed second reading must not lose the detail; the next run tries again.
+        return old if old and not new["complete"] and old["score"] == new["score"] else new
 
     played = sorted(clubs.played(fixtures, gameweek), key=lambda f: (f["kickoff_time"], f["id"]))
     with ThreadPoolExecutor(6) as pool:
@@ -189,8 +199,7 @@ def main():
     old = saved(GOALS)
     if old.get("season") != alerts.season_name(bootstrap["events"]):
         old = {}
-    if gameweek and (old.get("gameweek") != gameweek
-                     or not all(m["complete"] for m in old["matches"])):
+    if gameweek:         # every run: FPL corrects goals later, and players change clubs
         changed = save(GOALS, goals_data(bootstrap, gameweek, old.get("matches", ())))
         print(f"Goals up to gameweek {gameweek}: {'saved' if changed else 'no change'}.")
 

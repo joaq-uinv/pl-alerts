@@ -114,7 +114,8 @@ workflow. `clubstats.py` writes them hourly, and only when something changed.
 **`data/goals.json`**, up to the last confirmed gameweek
 - `clubs`: `id`, `name`, `short`. `names`: player id to name. Everything else refers to those ids.
 - `matches`: `gameweek`, `kickoff`, `home`, `away`, `score`, and `goals` for each side in order, with
-  `player`, `kind` (`goal`, `penalty`, `own`), `minute` and `assist` (`null` if there was none).
+  `player`, `kind` (`goal`, `penalty`, `own`), `minute` and `assist` (`null` if there was none). Time added to
+  a half goes in `added`: 45+2 is `"minute": 45, "added": 2`.
   An own goal is listed under the side that benefits.
 - `complete` is false when the detail could not be read. Then goals have no order, `minute` or `assist`.
 - `fpl_assists`: who got an FPL assist, one entry each. They are more than the official ones.
