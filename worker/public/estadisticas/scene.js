@@ -380,8 +380,9 @@ export function createScene(container, { slots, onpick, onzoom }) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(width, height, false);
     if (was !== wide()) {
+      const first = was === null;       // the columns are rising then; leave them alone
       was = wide();
-      if (columns.length) { settle(); Object.assign(view, rest()); dress(); }
+      if (columns.length && !first) { settle(); Object.assign(view, rest()); dress(); }
     }
     draw();
   }).observe(container);

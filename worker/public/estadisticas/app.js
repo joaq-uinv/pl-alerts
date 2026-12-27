@@ -106,7 +106,7 @@ function showGoals() {
   const points = progress(data, state.club, matches), last = points.at(-1);
   const gap = last.goals - last.expected;
   fill("expected", Math.abs(gap) < 1 ? "Hace los goles esperados"
-    : `Hizo ${decimal(Math.abs(gap))} goles ${gap > 0 ? "más" : "menos"} que los esperados`,
+    : `Hizo ${decimal(Math.abs(gap))} ${decimal(Math.abs(gap)) === "1" ? "gol" : "goles"} ${gap > 0 ? "más" : "menos"} que los esperados`,
   lines({ points, series: [{ key: "goals", label: "Goles", color: "goals" },
     { key: "expected", label: "Esperados", color: "assists" }] }),
   el("p", { text: "Los goles esperados (xG) miden cuánto valían las chances. Este gráfico no cuenta los goles en contra del rival, que no tienen xG." }),
