@@ -4,6 +4,7 @@ Usage: UPDATE='{"id": 1, "kind": "text", "text": "..."}' python bot.py
 """
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
@@ -24,7 +25,7 @@ import screenshot
 import whatif
 from clients import GameUpdating, download, fetch, send, send_photo, telegram
 from market import HIT_COST
-from names import Rejected
+from names import Rejected, pick_club
 
 STATE = Path(__file__).with_name("bot_state.json")
 MEMORY = timedelta(hours=3)      # how long earlier questions stay in the conversation
@@ -44,14 +45,15 @@ Gratis:
 Podés probar varios cambios separados por comas, transferencias y "capitán Groß".
 • /hice De Cuyper por Vuskovic: me contás una transferencia que ya hiciste en FPL y recalculo. \
 También "triple captain" o "wildcard".
-• /goles: equipos más goleadores y goleados, de local y de visitante, y sus jugadores principales.
+• /goles: equipos más goleadores y goleados, de local y de visitante, y sus jugadores principales. \
+Con un equipo, como /goles Arsenal, te cuento solo la temporada de ese.
 • /noticias: lesiones, sanciones, dudas y posibles rotaciones de tu equipo y tu rival. \
-Si algo cambia, te aviso solo.
+Si algo cambia, te aviso solo. Con un equipo, como /noticias Arsenal, ves todo su plantel.
 • /deshacer: olvido las transferencias, el chip y la formación que me contaste."""
 
 COMMANDS = {"consejo": "Ver el consejo actual", "probar": "Probar cambios sin guardar nada",
-            "hice": "Contar lo que ya hiciste en FPL", "goles": "Equipos goleadores y goleados",
-            "noticias": "Lesiones, sanciones y dudas",
+            "hice": "Contar lo que ya hiciste en FPL", "goles": "Goles de la liga o de un equipo",
+            "noticias": "Lesiones y dudas, tuyas o de un equipo",
             "deshacer": "Olvidar lo que me contaste",
             "ayuda": "Qué puedo hacer"}
 
@@ -319,14 +321,26 @@ def forget():
          "En FPL no cambió nada. Con /consejo ves el consejo de nuevo.")
 
 
-def show_goals():
-    for text in alerts.current_messages(fetch("bootstrap-static/")) or [
+def club_in(text):
+    """What comes after a command. In a group, Telegram adds the bot's name: "/goles@MyBot"."""
+    return re.sub(r"^/[a-z]+(@\w+)?", "", text).strip()
+
+
+def show_goals(club=""):
+    """The /goles command, about every club or only the one written after it."""
+    bootstrap = fetch("bootstrap-static/")
+    club = pick_club(club, bootstrap) if club else None
+    for text in alerts.current_messages(bootstrap, club) or [
             "Todavía no terminó ninguna fecha de esta temporada."]:
         send(text)
 
 
-def show_news():
+def show_news(club=""):
+    """The /noticias command, about both squads or only the club written after it."""
     game = Game()
+    if club:
+        send(news.club_summary(game.bootstrap, game.event, pick_club(club, game.bootstrap)))
+        return
     text, current, said = news.summary(game.bootstrap, game.event, game.config)
     send(text)
     news.remember(current, said, game.deadline)
@@ -367,9 +381,9 @@ def handle(update, state):
     elif text.startswith("/hice"):
         record_done(text.removeprefix("/hice"))
     elif text.startswith("/goles"):
-        show_goals()
+        show_goals(club_in(text))
     elif text.startswith("/noticias"):
-        show_news()
+        show_news(club_in(text))
     elif text.startswith("/deshacer"):
         forget()
     elif text.startswith("/"):

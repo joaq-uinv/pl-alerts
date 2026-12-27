@@ -360,8 +360,20 @@ def test_noticias_is_not_repeated_by_the_hourly_check(world, monkeypatch):
 
 
 def test_goles_sends_the_same_summary_as_the_end_of_the_gameweek(world, monkeypatch):
-    monkeypatch.setattr(bot.alerts, "current_messages", lambda _: ["goleadores", "goleados", "G+A"])
+    monkeypatch.setattr(bot.alerts, "current_messages", lambda *_: ["goleadores", "goleados", "G+A"])
     world.tell(kind="text", text="/goles")
     assert [text for text, _ in world.sent] == ["goleadores", "goleados", "G+A"]
-    monkeypatch.setattr(bot.alerts, "current_messages", lambda _: [])
+    monkeypatch.setattr(bot.alerts, "current_messages", lambda *_: [])
     assert "Todavía no terminó" in world.tell(kind="text", text="/goles")
+
+
+def test_goles_and_noticias_can_be_about_one_club(world, monkeypatch):
+    monkeypatch.setattr(bot.alerts, "current_messages", lambda _, club=None: [f"goles de {club}"])
+    monkeypatch.setattr(bot.news, "club_summary", lambda *args: f"noticias de {args[2]}")
+    monkeypatch.setattr(bot.news, "remember", lambda *_: pytest.fail("only squads are remembered"))
+    assert world.tell(kind="text", text="/goles club 7") == "goles de 7"
+    assert world.tell(kind="text", text="/noticias C07") == "noticias de 7"
+    assert world.tell(kind="text", text="/goles") == "goles de None"
+    assert world.tell(kind="text", text="/goles@MyBot") == "goles de None"
+    assert world.tell(kind="text", text="/goles@MyBot Club 7") == "goles de 7"
+    assert "no encontré ese equipo" in world.tell(kind="text", text="/goles Boca")

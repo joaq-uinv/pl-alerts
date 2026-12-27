@@ -41,3 +41,11 @@ jobs:
       - name: Save the last notice sent
         if: ${{ !cancelled() }}
         run: bash .github/scripts/save.sh "Record last advisor notice" advisor_state.json advice_log.json news_state.json
+      # After the save, so that a slow outside service cannot make the notices repeat.
+      - name: Update every club's goals and news for the charts
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: python3 clubstats.py
+      - name: Save the club data
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/save.sh "Update club data" data/goals.json data/news.json

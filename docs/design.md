@@ -101,5 +101,35 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
   bot finds it through the site's sitemap and quotes the sentences that name a player. If the site
   changes, the FPL news still goes out. It is an opinion, so the projections do not use it.
 - `/probar` and the chat share `whatif.py`, so both give the same numbers.
+- `/goles` and `/noticias` take a club. An unclear name is answered with the clubs it could be.
+  Asking about a club does not count as having told its news, so the hourly check still sends it.
 
 **Out of scope:** changing the team in FPL, voice messages, Bench Boost and Free Hit for the user.
+
+# Design: club data
+
+**Purpose:** every club's goals and news in two files that charts can read without waiting for a
+workflow. `clubstats.py` writes them hourly, and only when something changed.
+
+**`data/goals.json`**, up to the last confirmed gameweek
+- `clubs`: `id`, `name`, `short`. `names`: player id to name. Everything else refers to those ids.
+- `matches`: `gameweek`, `kickoff`, `home`, `away`, `score`, and `goals` for each side in order, with
+  `player`, `kind` (`goal`, `penalty`, `own`), `minute` and `assist` (`null` if there was none). Time added to
+  a half goes in `added`: 45+2 is `"minute": 45, "added": 2`.
+  An own goal is listed under the side that benefits.
+- `complete` is false when the detail could not be read. Then goals have no order, `minute` or `assist`.
+- `fpl_assists`: who got an FPL assist, one entry each. They are more than the official ones.
+- `xg`: expected goals by club and gameweek.
+- `players`: goals, FPL assists and minutes at home and away for their current club.
+
+**`data/news.json`**, for the next gameweek
+- `clubs`: `involved`, the squad's goals and FPL assists, and `players` with news: `chance` of
+  playing, `text` in Spanish, `involved` and the club's `link`.
+
+**Decisions**
+- FPL does not say which assist goes with which goal. The data behind the Premier League's site
+  does, with the minute. It is undocumented, so a match that cannot be read, or whose goals do not
+  add up to the score, falls back to FPL's scorers.
+- In gameweeks 1-16 of 2026-27 the two agreed on all 160 scores and on all scorers but one. The site
+  gives 308 assists and FPL 405.
+- Only clubs' public data is written, nothing about the user's squad.

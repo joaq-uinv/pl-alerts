@@ -9,15 +9,13 @@ import urllib.request
 from dataclasses import dataclass
 from html import unescape
 
-from names import normalize
+from names import CLUB_NAMES, normalize
 
 SITE = "https://www.premierleague.com"
 LANGUAGE = "es"
 SITEMAP_PAGES = (1, 2)       # newest first, about ten days each
 SENTENCES = 3                # per player
 UNREADABLE = (OSError, ValueError, http.client.HTTPException)
-CLUB_NAMES = {"Nott'm Forest": "Nottingham Forest", "Man Utd": "Manchester United",
-              "Man City": "Manchester City", "Spurs": "Tottenham"}
 
 
 @dataclass

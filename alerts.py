@@ -85,15 +85,25 @@ def build_messages(base, fixtures, lives, gameweek):
     return [f"{heading}\n\n{scored}", conceded, "\n\n".join(blocks)]
 
 
-def current_messages(base):
-    """The summary for the latest confirmed gameweek, or nothing before the first one."""
+def fetch_lives(gameweek):
+    """{gameweek: every player's points and minutes} up to the given one."""
+    past = range(1, gameweek + 1)
+    with ThreadPoolExecutor(6) as pool:
+        return dict(zip(past, pool.map(lambda n: fetch(f"event/{n}/live/"), past)))
+
+
+def current_messages(base, club=None):
+    """The summary for the latest confirmed gameweek, or nothing before the first one.
+
+    With a club id, only that club's.
+    """
     gameweek = latest_gameweek(base["events"])
     if gameweek is None:
         return []
-    past = range(1, gameweek + 1)
-    with ThreadPoolExecutor(6) as pool:
-        lives = dict(zip(past, pool.map(lambda n: fetch(f"event/{n}/live/"), past)))
-    return build_messages(base, fetch("fixtures/"), lives, gameweek)
+    fixtures, lives = fetch("fixtures/"), fetch_lives(gameweek)
+    if club is not None:
+        return [clubs.club_message(base, fixtures, lives, gameweek, club)]
+    return build_messages(base, fixtures, lives, gameweek)
 
 
 def main(argv=None):

@@ -35,6 +35,8 @@ PROBLEMS = {
 }
 RISKS = {"suspension_risk": "con la próxima amarilla queda suspendido",
          "loan_ineligible": "está a préstamo y no puede jugar contra su club"}
+CLUB_ROWS = 18            # with the forecast, what fits in one Telegram message
+FORECAST_LENGTH = 700
 MONTHS = {m: n for n, m in enumerate(
     "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 
@@ -106,17 +108,29 @@ def changed(before, now):
             or bool(set(now["risks"]) - set(before["risks"])))
 
 
-def line(player, now, clubs):
+def reason(now):
+    """What the facts mean, in Spanish."""
     rows = [translate(now["news"])] if now["news"] else []
     if not rows and now["chance"] < 100:
         rows.append(f"{now['chance']}% de chances de jugar")
     rows += [RISKS[r] for r in now["risks"]]
+    return "; ".join(rows) or "disponible"
+
+
+def club_link(player):
+    """The club's article about the player's news, if FPL links one."""
+    link = player.get("scout_news_link") or ""
+    return link if player["news"] and link.startswith("https://") else None
+
+
+def line(player, now, clubs=None):
+    """`clubs` names the player's club, for messages about more than one."""
     icon = "🔴" if now["chance"] == 0 else "🟡" if now["chance"] < 100 else (
         "🟨" if now["risks"] else "🟢")
-    text = (f"{icon} <b>{escape(player['web_name'], quote=False)}</b> ({clubs[player['team']]}): "
-            + escape("; ".join(rows) or "disponible", quote=False))
-    link = player.get("scout_news_link") or ""
-    if now["news"] and link.startswith("https://"):
+    club = f" ({clubs[player['team']]})" if clubs else ""
+    text = (f"{icon} <b>{escape(player['web_name'], quote=False)}</b>{club}: "
+            + escape(reason(now), quote=False))
+    if link := club_link(player):
         text += f' · <a href="{escape(link)}">nota del club</a>'
     return text
 
@@ -210,6 +224,57 @@ def summary(bootstrap, event, config):
         *blocks(bootstrap, groups, current, matters, "🟢 Todos disponibles"),
         forecast_block(bootstrap, groups, article, said) if article else problem])
     return text, current, said
+
+
+def involved(player):
+    """Goals and assists this season, as FPL counts them."""
+    return player.get("goals_scored", 0) + player.get("assists", 0)
+
+
+def club_news(bootstrap, event, club):
+    """[(player, facts)] for everyone at the club with news, the least available first."""
+    squad = [p for p in bootstrap["elements"] if p["team"] == club and p["status"] != "u"]
+    found = [(p, facts(p, event["id"])) for p in squad]
+    return sorted(((p, now) for p, now in found
+                   if now["news"] or now["chance"] < 100 or now["risks"]),
+                  key=lambda x: (x[1]["chance"], -involved(x[0]), x[0]["web_name"]))
+
+
+def club_forecast(bootstrap, event, club):
+    """What the predicted line-ups article says about the club, shortened."""
+    try:
+        article = predicted.article(bootstrap, event["id"])
+    except predicted.UNREADABLE as e:
+        print(f"Predicted line-ups not read: {e!r}")
+        return "No pude leer el pronóstico de titulares de la Premier."
+    if article is None:
+        return "La Premier todavía no publicó el pronóstico de titulares de esta fecha."
+    if club not in article.clubs:
+        return "El pronóstico de titulares de la Premier no habla de este equipo."
+    text = article.clubs[club]
+    if len(text) > FORECAST_LENGTH:
+        text = text[:FORECAST_LENGTH].rsplit(" ", 1)[0] + "…"
+    return "\n".join(["<b>🔮 Pronóstico de la Premier</b>", escape(text, quote=False),
+                      f'<a href="{escape(article.url)}">Nota completa</a>. Es una opinión.'])
+
+
+def club_summary(bootstrap, event, club):
+    """One club's injuries, suspensions and doubts, for /noticias with a club."""
+    name = next(t["name"] for t in bootstrap["teams"] if t["id"] == club)
+    found = club_news(bootstrap, event, club)
+    blocks = [f"📰 <b>{escape(name, quote=False)}</b>, novedades para la fecha {event['id']}"]
+    unsure = [p for p, now in found if now["chance"] < 100]
+    total = sum(involved(p) for p in bootstrap["elements"]
+                if p["team"] == club and p["status"] != "u")
+    if unsure and total:
+        blocks.append(f"Bajas y dudas: <b>{len(unsure)}</b>. Suman {sum(map(involved, unsure))} "
+                      f"de los {total} goles y asistencias del plantel.")
+    rows = [line(p, now) for p, now in found]
+    shown = rows[:CLUB_ROWS]
+    if len(rows) > CLUB_ROWS:
+        shown.append(f"…y {len(rows) - CLUB_ROWS} más")
+    blocks.append("\n".join(shown or ["🟢 Todos disponibles"]))
+    return "\n\n".join([*blocks, club_forecast(bootstrap, event, club)])
 
 
 def main(argv=None):

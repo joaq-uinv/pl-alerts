@@ -69,8 +69,9 @@ commands do not use Claude, so they work without credit:
 - `/consejo`: the current advice, with a picture of each lineup.
 - `/probar Silva por Calafiori, capitán Groß`: how your odds change. The player coming in goes
   first; if he is not in your squad, it counts as a transfer.
-- `/goles`: the end-of-gameweek summary, at any time.
+- `/goles`: the end-of-gameweek summary, at any time. `/goles Arsenal` shows one club's season.
 - `/noticias`: who is injured, suspended, in doubt or may be rested now, in both squads.
+  `/noticias Arsenal` covers one club's whole squad. Clubs go by name, short name or part of it.
 - `/hice` and `/deshacer`: record what you already did in FPL, or forget it.
 
 ## Local usage
@@ -80,6 +81,7 @@ commands do not use Claude, so they work without credit:
     python3 alerts.py --force     # send it even if already notified
     python3 advisor.py --preview  # print the advice without sending it
     python3 news.py --preview     # print what changed in the squads without sending it
+    python3 clubstats.py          # write every club's goals and news to data/
     python3 review.py --preview   # print the review without sending it
     python3 backtest.py DATA_DIR  # replay past gameweeks (see the file for the data it needs)
     python3 backtest_transfers.py DATA_DIR  # the same for transfers and Wildcard
