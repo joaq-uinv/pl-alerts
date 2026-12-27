@@ -189,8 +189,8 @@ def main():
     old = saved(GOALS)
     if old.get("season") != alerts.season_name(bootstrap["events"]):
         old = {}
-    if gameweek and (old.get("gameweek") != gameweek or any(
-            not m["complete"] and m["gameweek"] == gameweek for m in old["matches"])):
+    if gameweek and (old.get("gameweek") != gameweek
+                     or not all(m["complete"] for m in old["matches"])):
         changed = save(GOALS, goals_data(bootstrap, gameweek, old.get("matches", ())))
         print(f"Goals up to gameweek {gameweek}: {'saved' if changed else 'no change'}.")
 

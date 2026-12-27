@@ -170,3 +170,13 @@ def test_a_cut_off_answer_counts_as_unreadable(monkeypatch):
         raise clubstats.predicted.http.client.IncompleteRead(b"")
     monkeypatch.setattr(clubstats.urllib.request, "urlopen", cut)
     assert clubstats.match_events(900) is None
+
+
+def test_an_older_match_without_detail_is_retried_every_run(world):
+    world.events = None
+    world.run()
+    saved = json.loads(clubstats.GOALS.read_text())
+    clubstats.GOALS.write_text(json.dumps({**saved, "gameweek": 1, "matches": [
+        {**saved["matches"][0], "gameweek": 0}]}))
+    world.events = EVENTS
+    assert world.run()[0]["matches"][0]["complete"]
