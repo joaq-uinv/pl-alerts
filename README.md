@@ -60,7 +60,10 @@ workflow here. Claude reads the message; the projections and odds always come fr
    `BOT_GITHUB_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 5. Run **Actions → Set Up Telegram Bot**. The bot writes to you when it is ready.
 
-Run it again if you change the worker, the Telegram token or the GitHub token, which expires.
+This also publishes the charts of each club, a page the bot opens inside Telegram from `/goles`,
+`/noticias` or the **Gráficos** button next to the message box.
+
+Run it again if you change anything in `worker/`, the Telegram token or the GitHub token, which expires.
 The Cloudflare token is only used there, so you can delete it afterwards.
 
 `monthly_budget_usd` in `config.json` is the bot's own estimated cap on Claude's cost. These
@@ -87,7 +90,11 @@ commands do not use Claude, so they work without credit:
     python3 backtest_transfers.py DATA_DIR  # the same for transfers and Wildcard
     pip install -r requirements-bot.txt pytest
     python3 -m pytest             # run the tests
-    node --test worker/worker.test.mjs  # run the worker's tests
+    node --test worker/*.test.mjs # run the tests of the worker and the charts
+
+To see the charts with your own `data/`, run `python3 clubstats.py`, then
+`ln -s ../../data worker/public/data` and `npx wrangler dev -c worker/wrangler.toml`, and open
+`http://localhost:8787/estadisticas/?datos=/data/`.
 
 ## Good to know
 

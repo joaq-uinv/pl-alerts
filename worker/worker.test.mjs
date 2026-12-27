@@ -18,25 +18,26 @@ async function run(update, { secret = "s", status = 204 } = {}) {
   return { calls, response, text: await response.text() };
 }
 const message = (fields, id = 7) => ({ message: { chat: { id }, ...fields } });
+const app = "https://bot.test/estadisticas/";
 const sent = (calls) => JSON.parse(JSON.parse(calls[0].body).inputs.update);
 
 test("starts the workflow with a text message", async () => {
   const { calls, text } = await run(message({ text: "¿y si pongo a Rogers?" }));
   assert.equal(calls[0].url, "https://api.github.com/repos/a/b/actions/workflows/bot.yml/dispatches");
-  assert.deepEqual(sent(calls), { id: 1, kind: "text", text: "¿y si pongo a Rogers?" });
+  assert.deepEqual(sent(calls), { id: 1, kind: "text", text: "¿y si pongo a Rogers?", app });
   assert.equal(JSON.parse(text).method, "sendChatAction");
 });
 
 test("sends the largest photo, or an image sent as a file", async () => {
   const photo = await run(message({ photo: [{ file_id: "small" }, { file_id: "big" }], caption: "rival" }));
-  assert.deepEqual(sent(photo.calls), { id: 1, kind: "photo", file: "big", text: "rival" });
+  assert.deepEqual(sent(photo.calls), { id: 1, kind: "photo", file: "big", text: "rival", app });
   const file = await run(message({ document: { file_id: "f", mime_type: "image/png" } }));
   assert.equal(sent(file.calls).file, "f");
 });
 
 test("passes on a button and stops its spinner", async () => {
   const { calls, text } = await run({ callback_query: { id: "q", data: "yes:5", message: { chat: { id: 7 } } } });
-  assert.deepEqual(sent(calls), { id: 1, kind: "button", data: "yes:5" });
+  assert.deepEqual(sent(calls), { id: 1, kind: "button", data: "yes:5", app });
   assert.deepEqual(JSON.parse(text), { method: "answerCallbackQuery", callback_query_id: "q" });
 });
 

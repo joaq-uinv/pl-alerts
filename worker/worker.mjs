@@ -2,6 +2,7 @@
 // also starts "H2H Advisor", because GitHub skips most of its own scheduled runs.
 // Secrets, set by the "Set Up Telegram Bot" workflow: WEBHOOK_SECRET, CHAT_ID,
 // GITHUB_TOKEN and GITHUB_REPOSITORY.
+// Cloudflare serves the files in public/ by itself: the charts never reach this code.
 
 // A webhook can answer with one Telegram call, so this worker needs no bot token.
 const call = (method, body) => Response.json({ method, ...body });
@@ -19,6 +20,9 @@ export function simplify(update) {
   if (message.text) return { id, kind: "text", text: message.text };
   return null;
 }
+
+/** Where the charts are, for the bot to link: next to this worker. */
+const charts = (request) => new URL("/estadisticas/", request.url).href;
 
 const start = (env, workflow, inputs) => fetch(
   `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches`,
@@ -50,7 +54,9 @@ export default {
     const simple = simplify(update);
     if (!simple) return say(chat, "Mandame texto o una captura de pantalla.");
 
-    const started = await start(env, "bot.yml", { update: JSON.stringify(simple) });
+    const started = await start(env, "bot.yml", {
+      update: JSON.stringify({ ...simple, app: charts(request) }),
+    });
     if (!started.ok) {
       console.log("GitHub answered", started.status, await started.text());
       return say(chat, `⚠️ No pude arrancar en GitHub (error ${started.status}). `

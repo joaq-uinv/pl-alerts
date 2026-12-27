@@ -377,3 +377,21 @@ def test_goles_and_noticias_can_be_about_one_club(world, monkeypatch):
     assert world.tell(kind="text", text="/goles@MyBot") == "goles de None"
     assert world.tell(kind="text", text="/goles@MyBot Club 7") == "goles de 7"
     assert "no encontré ese equipo" in world.tell(kind="text", text="/goles Boca")
+
+
+def test_goles_and_noticias_link_the_charts_of_that_club(world, monkeypatch):
+    monkeypatch.setattr(bot.alerts, "current_messages", lambda _, club=None: ["uno", "dos"])
+    monkeypatch.setattr(bot.news, "club_summary", lambda *_: "noticias")
+    monkeypatch.setattr(bot.news, "summary", lambda *_: ("novedades", {}, {}))
+    monkeypatch.setattr(bot.news, "remember", lambda *_: None)
+
+    def links(text, **update):
+        world.sent.clear()
+        world.tell(kind="text", text=text, **update)
+        return [buttons and buttons[0][1] for _, buttons in world.sent]
+    app = "https://w.dev/estadisticas/"
+    assert links("/goles", app=app) == [None, f"{app}?ver=goles"]
+    assert links("/goles club 7", app=app) == [None, f"{app}?ver=goles&equipo=7"]
+    assert links("/noticias", app=app) == [f"{app}?ver=noticias"]
+    assert links("/noticias club 7", app=app) == [f"{app}?ver=noticias&equipo=7"]
+    assert links("/goles") == [None, None]       # the worker was not updated yet

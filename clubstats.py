@@ -167,7 +167,8 @@ def news_data(bootstrap, event):
     for t in bootstrap["teams"]:
         squad = [p for p in bootstrap["elements"] if p["team"] == t["id"] and p["status"] != "u"]
         result.append({
-            "id": t["id"], "involved": sum(map(news.involved, squad)),
+            "id": t["id"], "name": t["name"], "short": t["short_name"],
+            "involved": sum(map(news.involved, squad)),
             "players": [{
                 "name": p["web_name"], "status": p["status"], "chance": now["chance"],
                 "text": news.reason(now), "involved": news.involved(p),

@@ -64,6 +64,10 @@ _Avoid_: Player difficulty
 Points deducted for making more transfers than the free ones available.
 _Avoid_: Penalty
 
+**Charts**:
+The page with a club's goals and news that the bot opens inside Telegram.
+_Avoid_: Dashboard, mini app, PWA
+
 **Win probability**:
 The estimated chance that the user's score beats the rival's in an H2H match. Recommendations aim to raise this, not the points total.
 _Avoid_: Expected points
