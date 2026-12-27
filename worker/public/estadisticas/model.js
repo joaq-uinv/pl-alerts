@@ -35,6 +35,12 @@ export function clubMatches(data, club) {
   });
 }
 
+/** Three letters for a small cube, from the longest part: "N.Jackson", "Bruno G.", "Kroupi.Jr". */
+export function letters(name) {
+  const parts = name.split(".").map((part) => part.replace(/[^\p{L}]/gu, ""));
+  return parts.reduce((a, b) => (b.length > a.length ? b : a)).slice(0, 3).toUpperCase();
+}
+
 /** What the second line of a goal says. Empty when it is not known. */
 export function detail({ kind, assist }) {
   if (kind === "own") return "en contra";
@@ -56,12 +62,13 @@ export function venues(matches) {
   });
 }
 
-/** Goals and expected goals added up, gameweek by gameweek. */
+/** Goals and expected goals added up, gameweek by gameweek. Without own goals, which have no xG. */
 export function progress(data, club, matches) {
   const xg = data.xg[club] ?? {};
   let goals = 0, expected = 0;
   return [...new Set(matches.map((m) => m.gameweek))].sort((a, b) => a - b).map((gameweek) => {
-    goals += sum(matches.filter((m) => m.gameweek === gameweek), (m) => m.scored.length);
+    goals += sum(matches.filter((m) => m.gameweek === gameweek),
+      (m) => m.scored.filter((g) => g.kind !== "own").length);
     expected += xg[gameweek] ?? 0;
     return { gameweek, goals, expected: Math.round(expected * 100) / 100 };
   });
@@ -79,12 +86,15 @@ export function contributors(data, club, limit = 10) {
     .slice(0, limit);
 }
 
-/** A club's news in three groups: out, in doubt, and available but one booking from a ban. */
+/** A club's news in groups: out, in doubt, and available, some of them one booking from a ban. */
 export function availability(news, club) {
   const { involved, players } = news.clubs.find((c) => c.id === club) ?? { involved: 0, players: [] };
   const out = players.filter((p) => p.chance === 0);
-  const warned = players.filter((p) => p.chance === 100);
-  return { involved, out, warned, doubt: players.filter((p) => !out.includes(p) && !warned.includes(p)) };
+  const fit = players.filter((p) => p.chance === 100);
+  return {
+    involved, out, doubt: players.filter((p) => !out.includes(p) && !fit.includes(p)),
+    warned: fit.filter((p) => p.booked), fit: fit.filter((p) => !p.booked),
+  };
 }
 
 /** Every club by how many players it is missing. */

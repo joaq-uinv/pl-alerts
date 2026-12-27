@@ -1,7 +1,7 @@
 // The season on a pitch: a column of cubes per match, goals scored above the grass and goals
 // conceded hanging from its edge. The chosen match opens up to show who scored and assisted.
 import * as THREE from "./vendor/three.module.min.js";
-import { detail } from "./model.js";
+import { detail, letters } from "./model.js";
 import { el } from "./charts.js";
 
 const HOME = "#ffe45c", AWAY = "#04e6ff", HOME_DARK = "#b89a1c", AWAY_DARK = "#067084", NIGHT = "#26002b";
@@ -10,7 +10,6 @@ const FACE = 4;                       // the side of a cube that looks at the ca
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const ease = (t) => 1 - (1 - t) ** 3;
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
-const short = (name) => name.split(".").pop().replace(/[^\p{L}]/gu, "").slice(0, 3).toUpperCase();
 
 function grass(length) {
   const canvas = el("canvas");
@@ -101,7 +100,7 @@ export function createScene(container, { slots, onpick, onzoom }) {
   // The writing on the front of a cube: three letters, or the scorer and the assist.
   const faces = new Map();
   function face(goal, home, below, open) {
-    const lines = open ? [goal.player, detail(goal)] : [short(goal.player)];
+    const lines = open ? [goal.player, detail(goal)] : [letters(goal.player)];
     const key = [home, below, open, ...lines].join("|");
     if (faces.has(key)) return faces.get(key);
     const canvas = el("canvas"), g = canvas.getContext("2d");

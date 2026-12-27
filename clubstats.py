@@ -171,7 +171,8 @@ def news_data(bootstrap, event):
             "involved": sum(map(news.involved, squad)),
             "players": [{
                 "name": p["web_name"], "status": p["status"], "chance": now["chance"],
-                "text": news.reason(now), "involved": news.involved(p),
+                "text": news.reason(now), "booked": "suspension_risk" in now["risks"],
+                "involved": news.involved(p),
                 "link": news.club_link(p)}
                 for p, now in news.club_news(bootstrap, event, t["id"])]})
     return {"gameweek": event["id"], "deadline": event["deadline_time"], "clubs": result}

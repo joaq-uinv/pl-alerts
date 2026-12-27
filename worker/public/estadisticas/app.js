@@ -109,7 +109,7 @@ function showGoals() {
     : `Hizo ${decimal(Math.abs(gap))} goles ${gap > 0 ? "más" : "menos"} que los esperados`,
   lines({ points, series: [{ key: "goals", label: "Goles", color: "goals" },
     { key: "expected", label: "Esperados", color: "assists" }] }),
-  el("p", { text: "Los goles esperados (xG) miden cuánto valían las chances. No incluyen los goles en contra del rival." }),
+  el("p", { text: "Los goles esperados (xG) miden cuánto valían las chances. Este gráfico no cuenta los goles en contra del rival, que no tienen xG." }),
   table(["Fecha", "Goles", "Esperados"], points.map((p) => [p.gameweek, p.goals, decimal(p.expected)])));
 
   const players = contributors(data, state.club);
@@ -172,7 +172,7 @@ function people(title, players, label) {
 
 function showNews() {
   const { news } = state, club = clubNamed(state.club);
-  const { involved, out, doubt, warned } = availability(news, state.club);
+  const { involved, out, doubt, warned, fit } = availability(news, state.club);
   $("news-title").textContent = out.length + doubt.length
     ? `${club.name}: ${plural(out.length, "baja", "bajas")} y ${plural(doubt.length, "duda", "dudas")}`
     : `${club.name}: plantel completo`;
@@ -181,7 +181,8 @@ function showNews() {
     people("No juegan", out, (p) => why[p.status] ?? "✕ No está"),
     people("En duda", doubt, (p) => (p.chance === null ? "? En duda" : `? ${p.chance}%`)),
     people("Al borde de la suspensión", warned, () => "🟨 Juega"),
-    out.length + doubt.length + warned.length ? [] : el("p", { text: "FPL no informa lesiones, sanciones ni dudas." }));
+    people("Disponibles", fit, () => "✓ Juega"),
+    out.length + doubt.length + warned.length + fit.length ? [] : el("p", { text: "FPL no informa lesiones, sanciones ni dudas." }));
 
   const weighty = [...out, ...doubt].filter((p) => p.involved).sort((a, b) => b.involved - a.involved);
   const lost = weighty.reduce((n, p) => n + p.involved, 0);

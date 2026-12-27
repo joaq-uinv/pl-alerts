@@ -60,8 +60,8 @@ workflow here. Claude reads the message; the projections and odds always come fr
    `BOT_GITHUB_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 5. Run **Actions → Set Up Telegram Bot**. The bot writes to you when it is ready.
 
-This also publishes the charts of each club, a page the bot opens inside Telegram from `/goles`,
-`/noticias` or the **Gráficos** button next to the message box.
+This also publishes the charts of each club, a page the bot opens inside Telegram from `/goles`
+and `/noticias`.
 
 Run it again if you change anything in `worker/`, the Telegram token or the GitHub token, which expires.
 The Cloudflare token is only used there, so you can delete it afterwards.

@@ -122,14 +122,16 @@ def test_expected_goals_stay_with_the_club_a_player_left(world):
 
 def test_news_by_club(world):
     hurt = [{**p, "news": "Knee injury - Unknown return date", "chance_of_playing_next_round": 0,
-             "scout_news_link": "javascript:alert(1)"} if p["id"] == 11 else p for p in BASE["elements"]]
+             "scout_news_link": "javascript:alert(1)",
+             "scout_risks": [{"property": "suspension_risk", "gameweek": None}]} if p["id"] == 11 else p for p in BASE["elements"]]
     world.base = {**BASE, "elements": hurt}
     _, found = world.run()
     assert found["gameweek"] == 2 and found["clubs"][1] == {
         "id": 2, "name": "Two", "short": "TWO", "involved": 1, "players": []}
     assert found["clubs"][0] == {
         "id": 1, "name": "One", "short": "ONE", "involved": 2, "players": [{
-        "name": "P11", "status": "a", "chance": 0, "text": "Lesión de rodilla, sin fecha de regreso",
+        "name": "P11", "status": "a", "chance": 0, "booked": True,
+        "text": "Lesión de rodilla, sin fecha de regreso; con la próxima amarilla queda suspendido",
         "involved": 1, "link": None}]}
 
 

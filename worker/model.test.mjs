@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { availability, clubMatches, contributors, detail, minute, mostAbsences, progress, venues }
+import { availability, clubMatches, contributors, detail, letters, minute, mostAbsences, progress, venues }
   from "./public/estadisticas/model.js";
 
 const clubs = [{ id: 1, name: "One", short: "ONE" }, { id: 2, name: "Two", short: "TWO" }];
@@ -34,15 +34,20 @@ test("each goal says who assisted, or why nobody did, or nothing if it is not kn
   assert.deepEqual([minute(goal(1, null)), minute({ minute: 45, added: 2 }), minute({})], ["10′", "45+2′", ""]);
 });
 
+test("a small cube always has letters", () => {
+  assert.deepEqual(["N.Jackson", "Bruno G.", "Kroupi.Jr", "Tóth.A", "O'Reilly", "Li"].map(letters),
+    ["JAC", "BRU", "KRO", "TÓT", "ORE", "LI"]);
+});
+
 test("assists that only FPL counts are listed apart, and only when the official ones are known", () => {
   const [first, second] = clubMatches(data, 1);
   assert.deepEqual(first.extra, { scored: ["Bea", "Ana"], conceded: [] });
   assert.deepEqual(second.extra, { scored: [], conceded: [] });
 });
 
-test("goals and expected goals add up over the gameweeks", () => {
+test("goals and expected goals add up over the gameweeks, without own goals", () => {
   assert.deepEqual(progress(data, 1, clubMatches(data, 1)), [
-    { gameweek: 1, goals: 3, expected: 0.71 }, { gameweek: 2, goals: 3, expected: 1.11 }]);
+    { gameweek: 1, goals: 2, expected: 0.71 }, { gameweek: 2, goals: 2, expected: 1.11 }]);
   assert.equal(progress(data, 2, clubMatches(data, 2)).at(-1).expected, 0);
 });
 
@@ -53,10 +58,10 @@ test("players go by goals plus assists, then goals, and without those who have n
 test("absences are out, in doubt or one booking from a ban, and rank the clubs", () => {
   const p = (name, chance) => ({ name, chance, involved: 1 });
   const news = { clubs: [
-    { id: 1, involved: 5, players: [p("a", 75), p("b", null), p("c", 100)] },
+    { id: 1, involved: 5, players: [p("a", 75), p("b", null), { ...p("c", 100), booked: true }, p("e", 100)] },
     { id: 2, involved: 5, players: [p("d", 0)] }] };
   const one = availability(news, 1);
-  assert.deepEqual([one.out, one.doubt, one.warned].map((g) => g.map((x) => x.name)), [[], ["a", "b"], ["c"]]);
+  assert.deepEqual([one.out, one.doubt, one.warned, one.fit].map((g) => g.map((x) => x.name)), [[], ["a", "b"], ["c"], ["e"]]);
   assert.deepEqual(mostAbsences(news, clubs).map((c) => [c.club.id, c.out, c.doubt]), [[2, 1, 0], [1, 0, 2]]);
   assert.equal(availability(news, 99).involved, 0);
 });
