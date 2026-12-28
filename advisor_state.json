@@ -1,1 +1,1 @@
-{"deadline": "2026-12-29T18:00:00Z", "slot": 48, "snapshot": {"starters": [15, 40, 124, 166, 330, 346, 411, 453, 504, 566, 572], "captain": 411, "transfers": [[504, 115]], "chips": [["3xc", 19], ["wildcard", 18]], "doubts": {"165": 0.75}}}
+{"deadline": "2026-12-29T18:00:00Z", "slot": 24, "snapshot": {"starters": [15, 40, 124, 166, 330, 346, 411, 453, 504, 566, 572], "captain": 411, "transfers": [[8, 60], [40, 480], [504, 115]], "chips": [["3xc", 19], ["wildcard", null]], "doubts": {"165": 0.75}}}
