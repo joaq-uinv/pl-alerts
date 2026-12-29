@@ -61,7 +61,18 @@
    ],
    "hits": 0,
    "chip": null,
-   "active_chip": null
+   "active_chip": null,
+   "outcome": {
+    "real": 72,
+    "lineup": 67,
+    "full": 67,
+    "rival": 68,
+    "rival_name": "El sindicato"
+   },
+   "venue": {
+    "normal": 68.4,
+    "venue": 68.1
+   }
   },
   "18": {
    "lineup": {
