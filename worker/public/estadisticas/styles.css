@@ -40,7 +40,15 @@ button, select { font-size: 16px; font-weight: 600; color: inherit; background: 
 #status button { display: block; margin: 16px auto; color: var(--ink); }
 
 .picker { padding: 20px var(--side) 0; display: flex; gap: 12px; align-items: center; color: var(--soft); }
+.picker label { flex: none; }
 .picker select { flex: 0 1 280px; font-size: 18px; color: var(--ink); background: var(--page); }
+
+@media (max-width: 459px) {
+  #top { flex-wrap: wrap; row-gap: 4px; padding-bottom: 0; }
+  #top select { flex: 1 1 100%; }
+  #top [role="tablist"] { flex: 1 1 100%; }
+  #top [role="tab"] { flex: 1; }
+}
 
 /* The pitch stays at night in both themes. */
 #stage { --focus: #ffe45c; background: radial-gradient(120% 60% at 45% 35%, #5a1463 0, #37003c 45%, #26002b 100%); color: var(--stage-ink); padding: 18px var(--side) 20px; }

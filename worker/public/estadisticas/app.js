@@ -229,9 +229,7 @@ async function readPlayers() {
   if (state.players && !sameSeason(state.players, state.news)) state.players = null;
   if (state.view !== "jugador") return;
   if (state.players) {
-    // The address can name a player who is now at another club.
-    const player = state.players.players.find((p) => p.id === state.player);
-    if (player && player.club !== state.club) choose(player.club, player.id); else show();
+    show();
   } else {
     say(failed ? "No pude leer estos datos. Fijate tu conexión y probá de nuevo."
       : "Los datos de los jugadores todavía no están. Se actualizan cada hora.", readPlayers);
@@ -322,6 +320,9 @@ function show() {
 
   if (state.view === "jugador") {
     if (!state.players) { readPlayers(); return; }
+    // The address can name a player who is now at another club.
+    const player = state.players.players.find((p) => p.id === state.player);
+    if (player && player.club !== state.club) { choose(player.club, player.id); return; }
     say("");
     $("jugador").hidden = false;
     showPlayer();
