@@ -51,33 +51,49 @@ def pick_one(entry, bootstrap, among=lambda p: True, where=""):
 
 
 def search_player(entry, bootstrap):
-    """The only player the text can mean: "Bruno Fernandes", "haaland", "Palmer (CHE)".
+    """The only player the text can mean: "Bruno Fernandes", "haaland", "palmer chelsea".
 
-    FPL's own name wins; otherwise each word must start a word of the full name.
+    "Name (CLUB)", as the bot lists them, is always enough. FPL's own name also is, unless
+    someone else with that word in their name has played more.
     """
     def words(text):
-        return re.findall(r"\w+", re.sub("['’]", "", normalize(text)))
+        return set(re.findall(r"\w+", re.sub("['’]", "", normalize(text))))
+
+    def fits(player, same):
+        """Every word is in the name or the club, and at least one is in the name."""
+        named = {w for w in wanted if any(same(n, w) for n in known[player])}
+        return bool(named) and wanted - named <= clubs[players[player]["team"]]
+
+    def minutes(player):
+        return players[player].get("minutes", 0)
+
+    def here(found):
+        """Without those who left their club ("u"), unless nobody else is left."""
+        return {i for i in found if players[i].get("status") != "u"} or found
 
     wanted, players = words(entry), {p["id"]: p for p in bootstrap["elements"]}
+    clubs = {t["id"]: words(f"{t['name']} {t['short_name']} {CLUB_NAMES.get(t['name'], '')}")
+             for t in bootstrap["teams"]}
     known = {i: words(f"{p.get('first_name', '')} {p.get('second_name', '')} {p['web_name']}")
              for i, p in players.items()}
-    found = find_players(entry, bootstrap)
-    if wanted and not found:
-        found = ({i for i, name in known.items() if set(wanted) <= set(name)}
-                 or {i for i, name in known.items()
-                     if all(any(n.startswith(w) for n in name) for w in wanted)})
-    # "u" has left the club, so it only counts when nobody else fits.
-    found = {i for i in found if players[i].get("status") != "u"} or found
+
+    exact = found = here(find_players(entry, bootstrap))
+    whole = {i for i in known if fits(i, str.__eq__)}
+    if not found:
+        found = here(whole or {i for i in known if fits(i, str.startswith)})
+    elif "(" not in entry:
+        found = exact | {i for i in whole if minutes(i) > max(map(minutes, exact))}
     if len(found) == 1:
         return found.pop()
     problem = "hay más de uno" if found else "no encontré a ese jugador"
     if not found:
-        close = set(get_close_matches(wanted[-1], {n for name in known.values() for n in name},
-                                      3, 0.75)) if wanted and len(wanted[-1]) > 3 else set()
-        found = {i for i, name in known.items() if close & set(name)}
+        names = {n for name in known.values() for n in name}
+        close = [set(get_close_matches(w, names, 3, 0.75)) for w in wanted if len(w) > 3]
+        hits = {i: sum(bool(c & name) for c in close) for i, name in known.items()}
+        found = here({i for i, n in hits.items() if n and n == max(hits.values())})
     if not found:
         raise Rejected(f"{entry}: {problem}.")
-    likely = sorted(found, key=lambda i: (-players[i].get("minutes", 0), i))
+    likely = sorted(found, key=lambda i: (i not in exact, -minutes(i), i))
     listed = ", ".join(label(i, bootstrap) for i in likely[:OPTIONS])
     more = f" y {len(likely) - OPTIONS} más" if len(likely) > OPTIONS else ""
     raise Rejected(f"{entry}: {problem}. Probá con: {listed}{more}.")

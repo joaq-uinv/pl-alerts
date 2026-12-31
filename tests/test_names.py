@@ -48,6 +48,7 @@ PLAYERS = squad(
     ("guimaraes", 2), ("Palmer (ARS)", 3), ("cole palmer", 3), ("odegaard", 5),
     ("calvert lewin", 6), ("oriley", 7), ("O’Riley", 7), ("gabriel", 9), ("jesus", 10),
     ("fernandes", 1), ("mateus fernandes", 8),
+    ("Bruno Fernandes (MUN)", 1), ("bruno newcastle", 2), ("cole palmer ars", 3),
 ])
 def test_finds_a_player_by_the_names_people_type(text, player):
     assert search_player(text, PLAYERS) == player
@@ -56,7 +57,7 @@ def test_finds_a_player_by_the_names_people_type(text, player):
 @pytest.mark.parametrize("text, answer", [
     ("Palmer", r"hay más de uno. Probá con: Palmer \(MCI\), Palmer \(ARS\)\."),
     ("bruno", "hay más de uno"),
-    ("cole odegard", r"no encontré a ese jugador. Probá con: Ødegaard \(ARS\)\."),
+    ("martin odegard", r"no encontré a ese jugador. Probá con: Ødegaard \(ARS\)\."),
     ("Maradona", r"no encontré a ese jugador\.$"),
     ("sun", r"no encontré a ese jugador\.$"),
     ("...", r"no encontré a ese jugador\.$"),
@@ -64,6 +65,26 @@ def test_finds_a_player_by_the_names_people_type(text, player):
 def test_says_which_players_it_could_be(text, answer):
     with pytest.raises(Rejected, match=answer):
         search_player(text, PLAYERS)
+
+
+def test_a_short_name_does_not_hide_someone_who_plays_more():
+    base = squad(("Mateus", "Fernandes", "Fernandes", 6, {"minutes": 900}),
+                 ("Bruno", "Fernandes", "B.Fernandes", 3, {"minutes": 1500}),
+                 ("Igor", "Julio", "Igor", 1, {"status": "u", "minutes": 0}),
+                 ("Igor", "Thiago", "Thiago", 2, {"minutes": 1200}),
+                 ("Leandro", "Silva", "Silva", 1, {"minutes": 800}),
+                 ("Thiago", "Silva", "T.Silva", 1, {"minutes": 90}))
+    with pytest.raises(Rejected, match=r"Fernandes \(TOT\), B.Fernandes \(MUN\)"):
+        search_player("fernandes", base)
+    assert search_player("Fernandes (TOT)", base) == 1
+    with pytest.raises(Rejected, match=r"Igor \(ARS\), Thiago \(MCI\)"):    # the first one left
+        search_player("igor", base)
+    assert search_player("silva", base) == 5       # FPL's own name, and he plays more
+
+
+def test_a_club_is_not_a_player():
+    with pytest.raises(Rejected, match=r"no encontré a ese jugador\.$"):
+        search_player("arsenal", PLAYERS)
 
 
 def test_a_long_list_of_players_is_cut():
