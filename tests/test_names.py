@@ -1,6 +1,6 @@
 import pytest
 
-from names import Rejected, pick_club
+from names import Rejected, pick_club, search_player
 
 BOOTSTRAP = {"teams": [{"id": n, "name": name, "short_name": short} for n, (name, short) in enumerate((
     ("Arsenal", "ARS"), ("Man City", "MCI"), ("Man Utd", "MUN"), ("Newcastle", "NEW"),
@@ -27,3 +27,46 @@ def test_finds_a_club_by_the_names_people_type(text, club):
 def test_says_which_clubs_it_could_be(text, answer):
     with pytest.raises(Rejected, match=answer):
         pick_club(text, BOOTSTRAP)
+
+
+def squad(*rows):
+    return BOOTSTRAP | {"elements": [
+        {"id": n, "first_name": first, "second_name": second, "web_name": web, "team": team, **other}
+        for n, (first, second, web, team, other) in enumerate(rows, 1)]}
+
+
+PLAYERS = squad(
+    ("Bruno", "Borges Fernandes", "B.Fernandes", 3, {}), ("Bruno", "Guimarães", "Bruno G.", 4, {}),
+    ("Cole", "Palmer", "Palmer", 1, {"minutes": 90}), ("Alex", "Palmer", "Palmer", 2, {"minutes": 900}),
+    ("Martin", "Ødegaard", "Ødegaard", 1, {}), ("Dominic", "Calvert-Lewin", "Calvert-Lewin", 6, {}),
+    ("Matt", "O'Riley", "O'Riley", 5, {}), ("Mateus", "Fernandes", "M.Fernandes", 5, {"status": "u"}),
+    ("Gabriel", "Magalhães", "Gabriel", 1, {}), ("Gabriel", "Jesus", "G.Jesus", 1, {}))
+
+
+@pytest.mark.parametrize("text, player", [
+    ("Bruno Fernandes", 1), ("fernandes bruno", 1), ("b.fernandes", 1), ("bruno fern", 1),
+    ("guimaraes", 2), ("Palmer (ARS)", 3), ("cole palmer", 3), ("odegaard", 5),
+    ("calvert lewin", 6), ("oriley", 7), ("O’Riley", 7), ("gabriel", 9), ("jesus", 10),
+    ("fernandes", 1), ("mateus fernandes", 8),
+])
+def test_finds_a_player_by_the_names_people_type(text, player):
+    assert search_player(text, PLAYERS) == player
+
+
+@pytest.mark.parametrize("text, answer", [
+    ("Palmer", r"hay más de uno. Probá con: Palmer \(MCI\), Palmer \(ARS\)\."),
+    ("bruno", "hay más de uno"),
+    ("cole odegard", r"no encontré a ese jugador. Probá con: Ødegaard \(ARS\)\."),
+    ("Maradona", r"no encontré a ese jugador\.$"),
+    ("sun", r"no encontré a ese jugador\.$"),
+    ("...", r"no encontré a ese jugador\.$"),
+])
+def test_says_which_players_it_could_be(text, answer):
+    with pytest.raises(Rejected, match=answer):
+        search_player(text, PLAYERS)
+
+
+def test_a_long_list_of_players_is_cut():
+    many = squad(*(("John", f"Smith{n}", f"Smith{n}", 1, {}) for n in range(20)))
+    with pytest.raises(Rejected, match=r"Smith7 \(ARS\) y 12 más\."):
+        search_player("john", many)

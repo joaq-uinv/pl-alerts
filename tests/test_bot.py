@@ -395,3 +395,19 @@ def test_goles_and_noticias_link_the_charts_of_that_club(world, monkeypatch):
     assert links("/noticias", app=app) == [f"{app}?ver=noticias"]
     assert links("/noticias club 7", app=app) == [f"{app}?ver=noticias&equipo=7"]
     assert links("/goles") == [None, None]       # the worker was not updated yet
+
+
+def test_jugador_reads_that_players_matches(world, monkeypatch):
+    finished = {"id": 16, "finished": True, "data_checked": True}
+    coming = BOOTSTRAP["events"][0] | {"finished": False, "data_checked": False}
+    base = BOOTSTRAP | {"events": [finished, coming]}
+    pages = {"bootstrap-static/": base, "element-summary/9/": {"history": ["matches"]}}
+    monkeypatch.setattr(bot, "fetch", pages.__getitem__)
+    monkeypatch.setattr(bot.players, "message", lambda player, _, history, gameweek:
+                        f"{player['web_name']} {history} {gameweek}")
+    assert world.tell(kind="text", text="/jugador p9") == "P9 ['matches'] 16"
+    assert world.tell(kind="text", text="/jugador@MyBot P9") == "P9 ['matches'] 16"
+    assert "hay más de uno" in world.tell(kind="text", text="/jugador Silva")
+    assert "Escribí también el nombre" in world.tell(kind="text", text="/jugador")
+    pages["bootstrap-static/"] = base | {"events": [coming]}
+    assert "Todavía no terminó" in world.tell(kind="text", text="/jugador P9")

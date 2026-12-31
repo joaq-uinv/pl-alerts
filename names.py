@@ -9,6 +9,8 @@ class Rejected(Exception):
 
 SPECIAL = str.maketrans({"ø": "o", "đ": "d", "ł": "l", "æ": "ae", "œ": "oe", "ı": "i", "ð": "d"})
 
+OPTIONS = 8               # players listed when a name is unclear
+
 # Full names of the clubs FPL abbreviates.
 CLUB_NAMES = {"Nott'm Forest": "Nottingham Forest", "Man Utd": "Manchester United",
               "Man City": "Manchester City", "Spurs": "Tottenham", "Leeds": "Leeds United",
@@ -46,6 +48,39 @@ def pick_one(entry, bootstrap, among=lambda p: True, where=""):
         options = ", ".join(sorted(label(p, bootstrap) for p in ids))
         raise Rejected(f"{entry}: hay más de uno. Escribilo así: {options}.")
     return ids.pop()
+
+
+def search_player(entry, bootstrap):
+    """The only player the text can mean: "Bruno Fernandes", "haaland", "Palmer (CHE)".
+
+    FPL's own name wins; otherwise each word must start a word of the full name.
+    """
+    def words(text):
+        return re.findall(r"\w+", re.sub("['’]", "", normalize(text)))
+
+    wanted, players = words(entry), {p["id"]: p for p in bootstrap["elements"]}
+    known = {i: words(f"{p.get('first_name', '')} {p.get('second_name', '')} {p['web_name']}")
+             for i, p in players.items()}
+    found = find_players(entry, bootstrap)
+    if wanted and not found:
+        found = ({i for i, name in known.items() if set(wanted) <= set(name)}
+                 or {i for i, name in known.items()
+                     if all(any(n.startswith(w) for n in name) for w in wanted)})
+    # "u" has left the club, so it only counts when nobody else fits.
+    found = {i for i in found if players[i].get("status") != "u"} or found
+    if len(found) == 1:
+        return found.pop()
+    problem = "hay más de uno" if found else "no encontré a ese jugador"
+    if not found:
+        close = set(get_close_matches(wanted[-1], {n for name in known.values() for n in name},
+                                      3, 0.75)) if wanted and len(wanted[-1]) > 3 else set()
+        found = {i for i, name in known.items() if close & set(name)}
+    if not found:
+        raise Rejected(f"{entry}: {problem}.")
+    likely = sorted(found, key=lambda i: (-players[i].get("minutes", 0), i))
+    listed = ", ".join(label(i, bootstrap) for i in likely[:OPTIONS])
+    more = f" y {len(likely) - OPTIONS} más" if len(likely) > OPTIONS else ""
+    raise Rejected(f"{entry}: {problem}. Probá con: {listed}{more}.")
 
 
 def find_clubs(entry, bootstrap):

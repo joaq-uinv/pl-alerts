@@ -103,6 +103,8 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
 - `/probar` and the chat share `whatif.py`, so both give the same numbers.
 - `/goles` and `/noticias` take a club. An unclear name is answered with the clubs it could be.
   Asking about a club does not count as having told its news, so the hourly check still sends it.
+- `/jugador` takes a player, by FPL's name or by first and last name. It reads the player's own match
+  history, so unlike `/goles` it also counts matches for an earlier Premier League club.
 
 **Out of scope:** changing the team in FPL, voice messages, Bench Boost and Free Hit for the user.
 
