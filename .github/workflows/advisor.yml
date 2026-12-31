@@ -48,4 +48,4 @@ jobs:
         run: python3 clubstats.py
       - name: Save the club data
         if: ${{ !cancelled() }}
-        run: bash .github/scripts/save.sh "Update club data" data/goals.json data/news.json
+        run: bash .github/scripts/save.sh "Update club data" data/goals.json data/news.json data/players.json

@@ -1,18 +1,20 @@
-// The page the bot opens from /goles and /noticias. The address says what to show:
-// ?equipo=<club id>&ver=goles|noticias
-import { bars, decimal, el, fill, lines, table } from "./charts.js";
-import { availability, clubMatches, contributors, detail, minute, mostAbsences, progress, sameSeason, venues } from "./model.js";
+// The page the bot opens from /goles, /noticias and /jugador. The address says what to show:
+// ?equipo=<club id>&ver=goles|noticias|jugador&jugador=<player id>
+import { bars, decimal, el, fill, lines, strips, table } from "./charts.js";
+import { availability, clubMatches, clubPlayers, contributors, detail, minute, mostAbsences, playerSeason, progress,
+  sameSeason, venues } from "./model.js";
 
 // For local work: ?datos=/data/ reads files served next to the page.
 const local = ["localhost", "127.0.0.1"].includes(location.hostname)
   && new URLSearchParams(location.search).get("datos");
 const DATA = local || "https://raw.githubusercontent.com/joaq-uinv/pl-alerts/main/data/";
-const VIEWS = ["goles", "noticias"];
+const VIEWS = ["goles", "noticias", "jugador"];
 const SAVED_CLUB = "equipo";
 const $ = (id) => document.getElementById(id);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-const state = { view: "goles", club: null, match: 0, near: true, goals: null, news: null, clubs: null, matches: [], failed: false };
+const state = { view: "goles", club: null, match: 0, near: true, goals: null, news: null, clubs: null, matches: [], failed: false,
+  players: null, player: null };    // players: null until someone opens that view
 let scene = null;           // null until it loads; false if this browser cannot draw it
 
 // Telegram ------------------------------------------------------------------------------------
@@ -114,7 +116,11 @@ function showGoals() {
 
   const players = contributors(data, state.club);
   fill("scorers", "Quiénes hacen los goles", players.length ? [
-    ...bars({ rows: players.map((p) => ({ label: p.name, values: [p.goals, p.assists] })),
+    el("p", { text: "Tocá un jugador para ver su temporada." }),
+    ...bars({ rows: players.map((p) => ({
+      label: p.name, values: [p.goals, p.assists],
+      onpick: () => { state.player = p.id; open("jugador"); $("tab-jugador").focus({ preventScroll: true }); },
+    })),
       series: [{ label: "Goles", color: "goals" }, { label: "Asistencias de FPL", color: "assists" }] }),
     table(["Jugador", "Goles", "Asistencias", "Minutos"],
       players.map((p) => [p.name, p.goals, p.assists, p.minutes])),
@@ -205,18 +211,94 @@ function showNews() {
   $("news-source").textContent = `Datos de FPL, con cambios al ${when(news.changed)}.`;
 }
 
+// One player ----------------------------------------------------------------------------------
+
+const VERDICTS = {
+  "mejor de local": "Rinde mejor de local", "mejor de visitante": "Rinde mejor de visitante",
+  parejo: "Rinde parejo de local y de visitante", "pocos minutos": "Pocos minutos para comparar",
+};
+
+/** Reads the players' file the first time, and then shows the view if it is still open. */
+async function readPlayers() {
+  say("Cargando los jugadores…");
+  if (readPlayers.busy) return;
+  readPlayers.busy = true;
+  let failed = false;
+  try { state.players = await read("players.json"); } catch { failed = true; }
+  readPlayers.busy = false;
+  if (state.players && !sameSeason(state.players, state.news)) state.players = null;
+  if (state.view !== "jugador") return;
+  if (state.players) {
+    show();
+  } else {
+    say(failed ? "No pude leer estos datos. Fijate tu conexión y probá de nuevo."
+      : "Los datos de los jugadores todavía no están. Se actualizan cada hora.", readPlayers);
+  }
+}
+
+function showPlayer() {
+  const data = state.players, squad = clubPlayers(data, state.club, state.player);
+  const player = state.player === null ? squad[0] : squad.find((p) => p.id === state.player);
+  $("player").replaceChildren(...(player ? [] : [el("option", { value: "", text: "Elegí un jugador" })]),
+    ...squad.map((p) => el("option", { value: p.id, text: p.name })));
+  $("player").value = player?.id ?? "";
+  $("player-season").hidden = !player;
+  $("player-source").textContent = `Datos de FPL hasta la fecha ${data.gameweek}, actualizados el ${when(data.changed)}. `
+    + "Cuentan todos sus partidos de esta temporada en la Premier League, también si jugó en otro club.";
+  if (!player) {
+    say(state.player === null ? "Todavía no jugó nadie de este equipo."
+      : "Todavía no hay partidos de ese jugador en los datos, que se actualizan cada hora.");
+    return;
+  }
+  document.title = player.name;
+  const { matches, sides, points, goals, assists } = playerSeason(data, player);
+  const did = (m) => `${plural(m.goals, "gol", "goles")} y ${plural(m.assists, "asistencia", "asistencias")}`;
+  const series = [{ label: "Goles", color: "goals" }, { label: "Asistencias de FPL", color: "assists" }];
+  $("player-title").textContent = `${player.name}: ${did({ goals, assists })}`;
+
+  const rate = (v) => v.per90.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  fill("player-venues", goals + assists ? VERDICTS[player.verdict] : "De local y de visitante",
+    bars({ rows: sides.map((v) => ({
+      label: v.home ? "Local" : "Visitante", values: [v.goals, v.assists],
+      note: v.played ? `${plural(v.played, "partido", "partidos")}, ${rate(v)} cada 90 min` : "sin partidos",
+    })), series }),
+    table(["", "Partidos", "Goles", "Asistencias", "Minutos", "G+A cada 90 min"], sides.map((v) => (
+      [v.home ? "Local" : "Visitante", v.played, v.goals, v.assists, v.minutes, rate(v)]))));
+
+  fill("player-strips", "Partido a partido", strips({ series, rows: sides.map(({ home }) => ({
+    label: home ? "De local" : "De visitante",
+    matches: matches.filter((m) => m.home === home).map((m) => ({
+      order: m.order, gameweek: m.gameweek, values: [m.goals, m.assists],
+      said: `Fecha ${m.gameweek}, ${home ? "local" : "visitante"} contra ${m.rival.name}: ${did(m)} en ${m.minutes} min`,
+    })),
+  })) }), el("p", { text: "Cada bloque es un gol o una asistencia. Abajo, el número de fecha. Tocá un partido para ver el detalle." }));
+
+  const last = points.at(-1), gap = last.done - last.expected;
+  fill("player-expected", Math.abs(gap) < 1 ? "Produce lo esperado"
+    : `Sumó ${decimal(Math.abs(gap))} ${gap > 0 ? "más" : "menos"} que lo esperado`,
+  lines({ points, series: [{ key: "done", label: "G+A", color: "plain" },
+    { key: "expected", label: "Esperados", color: "faint" }] }),
+  el("p", { text: "Lo esperado (xG + xA) mide cuánto valían sus chances y sus pases. FPL también cuenta asistencias que no salen de un pase, como un penal recibido." }),
+  table(["Fecha", "G+A", "Esperados"], points.map((p) => [p.gameweek, p.done, decimal(p.expected)])));
+
+  fill("player-matches", "Todos los partidos", table(
+    ["Fecha", "Rival", "Condición", "Goles", "Asist.", "Min."],
+    matches.map((m) => [m.gameweek, m.rival.name, m.home ? "Local" : "Visitante", m.goals, m.assists, m.minutes]),
+    innerWidth >= 860));
+}
+
 // Page ----------------------------------------------------------------------------------------
 
 const clubNamed = (id) => state.clubs.find((c) => c.id === id);
 const when = (time) => new Date(time).toLocaleString("es-AR",
   { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
-function say(text, retry = false) {
+function say(text, retry = null) {
   $("status").hidden = !text;
   $("status").replaceChildren(text);
   if (retry) {
     const button = el("button", { text: "Reintentar" });
-    button.addEventListener("click", start);
+    button.addEventListener("click", retry);
     $("status").append(button);
   }
 }
@@ -231,13 +313,25 @@ function show() {
   const url = new URL(location.href);
   url.searchParams.set("equipo", state.club);
   url.searchParams.set("ver", state.view);
+  if (state.view === "jugador" && state.player !== null) url.searchParams.set("jugador", state.player);
+  else url.searchParams.delete("jugador");
   history.replaceState(null, "", url);
   document.title = `${clubNamed(state.club).name}, ${state.view}`;
 
+  if (state.view === "jugador") {
+    if (!state.players) { readPlayers(); return; }
+    // The address can name a player who is now at another club.
+    const player = state.players.players.find((p) => p.id === state.player);
+    if (player && player.club !== state.club) { choose(player.club, player.id); return; }
+    say("");
+    $("jugador").hidden = false;
+    showPlayer();
+    return;
+  }
   const ready = state.view === "goles" ? state.goals && state.matches.length : state.news;
   if (!ready) {
     say(state.view === "goles" && (state.goals || !state.failed) ? "Todavía no terminó ninguna fecha de esta temporada."
-      : "No pude leer estos datos. Fijate tu conexión y probá de nuevo.", state.failed);
+      : "No pude leer estos datos. Fijate tu conexión y probá de nuevo.", state.failed && start);
     return;
   }
   say("");
@@ -245,8 +339,9 @@ function show() {
   if (state.view === "goles") showGoals(); else showNews();
 }
 
-function choose(club) {
+function choose(club, player = null) {
   state.club = club;
+  state.player = player;
   state.matches = state.goals ? clubMatches(state.goals, club) : [];
   state.match = state.matches.length - 1;
   $("club").value = club;
@@ -271,7 +366,7 @@ async function start() {
   state.clubs = (state.goals ?? state.news)?.clubs;
   if (!state.clubs) {
     say(state.failed ? "No pude leer los datos. Fijate tu conexión y probá de nuevo."
-      : "Los datos se escriben cada hora y todavía no están. Probá más tarde.", true);
+      : "Los datos se escriben cada hora y todavía no están. Probá más tarde.", start);
     return;
   }
   $("club").replaceChildren(...state.clubs.map((c) => el("option", { value: c.id, text: c.name })));
@@ -280,21 +375,30 @@ async function start() {
   try { saved = localStorage.getItem(SAVED_CLUB); } catch { /* private browsing */ }
   const asked = [new URLSearchParams(location.search).get("equipo"), saved].map(Number).find(
     (id) => clubNamed(id));
-  choose(asked ?? state.clubs[0].id);
+  choose(asked ?? state.clubs[0].id, state.player ?? askedPlayer());
+}
+
+function askedPlayer() {
+  const id = Number(new URLSearchParams(location.search).get("jugador"));
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function open(view) {
+  state.view = view;
+  if (state.clubs) show();
+  scrollTo({ top: 0 });
 }
 
 const asked = new URLSearchParams(location.search).get("ver");
 if (VIEWS.includes(asked)) state.view = asked;
 $("club").addEventListener("change", (e) => choose(Number(e.target.value)));
+$("player").addEventListener("change", (e) => { state.player = Number(e.target.value); show(); });
 for (const view of VIEWS) {
-  $(`tab-${view}`).addEventListener("click", () => {
-    state.view = view;
-    if (state.clubs) show();
-    scrollTo({ top: 0 });
-  });
+  $(`tab-${view}`).addEventListener("click", () => open(view));
   $(`tab-${view}`).addEventListener("keydown", (e) => {
-    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-    const next = $(`tab-${VIEWS[1 - VIEWS.indexOf(view)]}`);
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!by) return;
+    const next = $(`tab-${VIEWS.at((VIEWS.indexOf(view) + by) % VIEWS.length)}`);
     next.focus();
     next.click();
   });

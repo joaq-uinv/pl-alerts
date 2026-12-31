@@ -34,8 +34,10 @@ def goal(player, time, kind="Goal", assist=None):
 
 EVENTS = {"homeTeam": {"goals": [goal(11, 50, "Penalty"), goal(10, 7, assist=11), goal(20, 30, "Own")]},
           "awayTeam": {"goals": []}}
-LIVE = {"elements": [{"id": p, "stats": {"expected_goals": xg}, "explain": [{"fixture": 5, "stats": [
-    {"identifier": "minutes", "value": 90}]}]} for p, xg in ((10, "0.51"), (11, "0.20"), (20, "0.00"))]}
+LIVE = {"elements": [{"id": p, "stats": {"expected_goals": xg, "expected_goal_involvements": "0.61"},
+                       "explain": [{"fixture": 5, "stats": [
+    {"identifier": "minutes", "value": 90},
+    {"identifier": "goals_scored", "value": int(p != 20)}]}]} for p, xg in ((10, "0.51"), (11, "0.20"), (20, "0.00"))]}
 
 
 @pytest.fixture
@@ -57,6 +59,7 @@ def world(monkeypatch, tmp_path):
         return w.events
     monkeypatch.setattr(clubstats, "GOALS", tmp_path / "data" / "goals.json")
     monkeypatch.setattr(clubstats, "NEWS", tmp_path / "data" / "news.json")
+    monkeypatch.setattr(clubstats, "PLAYERS", tmp_path / "data" / "players.json")
     monkeypatch.setattr(clubstats, "fetch", fetch)
     monkeypatch.setattr(clubstats.alerts, "fetch", fetch)
     monkeypatch.setattr(clubstats, "match_events", match_events)
@@ -199,3 +202,38 @@ def test_a_failed_second_reading_keeps_the_detail(world):
     ("93", "SecondHalf", {"minute": 90, "added": 3}), ("7", None, {"minute": 7})])
 def test_added_time_belongs_to_its_half(time, period, minute):
     assert clubstats.minute({"time": time, "period": period}) == minute
+
+
+def test_players_have_every_match_for_any_club(world):
+    moved = [{**p, "team": 3} if p["id"] == 20 else p for p in BASE["elements"]]
+    world.base = {**BASE, "elements": moved}
+    world.fixture = fixture(stats=[*fixture()["stats"], {
+        "identifier": "bps", "h": [], "a": [{"element": 20, "value": 5}]}])
+    world.run()
+    found = json.loads(clubstats.PLAYERS.read_text())
+    assert (found["season"], found["gameweek"]) == ("2099-00", 1)
+    assert found["players"][0] == {"id": 10, "name": "P10", "club": 1, "verdict": "pocos minutos",
+                                   "matches": [[1, 2, 1, 1, 0, 90]], "expected": {"1": 0.61}}
+    assert found["players"][2]["club"] == 3 and found["players"][2]["matches"] == [[1, 1, 0, 0, 0, 90]]
+
+
+def test_players_without_minutes_or_a_known_side_are_left_out(world):
+    moved = [{**p, "team": 3} if p["id"] == 20 else p for p in BASE["elements"]]
+    bench = {"elements": [{**e, "explain": [{"fixture": 5, "stats": [
+        {"identifier": "minutes", "value": 0 if e["id"] == 11 else 90}]}]} for e in LIVE["elements"]]}
+    found = clubstats.players_data({**BASE, "elements": moved}, [fixture()], {1: bench}, 1)
+    assert [p["id"] for p in found["players"]] == [10, 20]       # an own goal says 20's side
+    found = clubstats.players_data({**BASE, "elements": moved}, [fixture(stats=[])], {1: bench}, 1)
+    assert [p["id"] for p in found["players"]] == [10]
+
+
+@pytest.mark.parametrize("new_club", [1, 3])        # the rival of that day, or neither
+def test_a_transfer_does_not_change_past_matches(world, new_club):
+    world.fixture = fixture(stats=[])               # FPL's lists do not name anyone
+    world.run()
+    moved = [{**p, "team": new_club, "status": "u"} if p["id"] == 20 else p for p in BASE["elements"]]
+    world.base = {**BASE, "elements": moved}
+    world.run()
+    twenty = json.loads(clubstats.PLAYERS.read_text())["players"][2]
+    assert twenty["matches"] == [[1, 1, 0, 0, 0, 90]]
+    assert (twenty["club"], twenty["left"]) == (new_club, True)

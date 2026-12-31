@@ -19,7 +19,7 @@ from advisor import next_event
 from clients import GameUpdating, fetch
 
 DATA = Path(__file__).with_name("data")
-GOALS, NEWS = DATA / "goals.json", DATA / "news.json"
+GOALS, NEWS, PLAYERS = DATA / "goals.json", DATA / "news.json", DATA / "players.json"
 # The data behind the Premier League's site. FPL does not say which assist goes with which goal.
 EVENTS = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v1/matches/{}/events"
 READING_TIME = 60            # seconds for all the matches; the rest wait for the next run
@@ -104,13 +104,17 @@ def match(fixture, by_code, until):
             "fpl_assists": fpl_assists(fixture)}
 
 
+def club_then(fixtures):
+    """{(match, player): club} for the players FPL lists in each match. Some changed clubs later."""
+    return {(f["id"], x["element"]): f[team] for f in fixtures for s in f["stats"]
+            for key, team in (("h", "team_h"), ("a", "team_a")) for x in s[key]}
+
+
 def expected_goals(bootstrap, fixtures, lives, gameweek):
     """{club: {gameweek: xG}}. Players count for the club they played for that gameweek."""
     club = {p["id"]: p["team"] for p in bootstrap["elements"]}
     by_id = {f["id"]: f for f in clubs.played(fixtures, gameweek)}
-    side = {(f["id"], p): f[team] for f in by_id.values() for s in f["stats"]
-            for key, team in (("h", "team_h"), ("a", "team_a")) for p in
-            (x["element"] for x in s[key])}
+    side = club_then(by_id.values())
     result = defaultdict(lambda: defaultdict(float))
     for n, live in lives.items():
         for e in live["elements"]:
@@ -121,9 +125,57 @@ def expected_goals(bootstrap, fixtures, lives, gameweek):
     return {c: {n: round(x, 2) for n, x in sorted(weeks.items())} for c, weeks in result.items()}
 
 
-def goals_data(bootstrap, gameweek, known=()):
+def players_data(bootstrap, fixtures, lives, gameweek, known=()):
+    """Every player's matches up to a gameweek, for any club, as in /jugador.
+
+    FPL does not always say which side someone with few minutes was on. `known` are the players
+    saved before: they keep the side they had, even if they change clubs.
+    """
+    before = {(p["id"], n, rival) for p in known for n, rival, *_ in p["matches"]}
+    by_id = {f["id"]: f for f in clubs.played(fixtures, gameweek)}
+    then = club_then(by_id.values())
+    matches, expected = defaultdict(list), defaultdict(dict)
+    club = {p["id"]: p["team"] for p in bootstrap["elements"]}
+    for n, live in sorted(lives.items()):
+        for e in live["elements"]:
+            played = []
+            for m in e["explain"]:
+                f, value = by_id.get(m["fixture"]), defaultdict(int)
+                for s in m["stats"]:
+                    value[s["identifier"]] += s["value"]
+                if not f or not value["minutes"]:
+                    continue
+                team = then.get((f["id"], e["id"])) or next(
+                    (f[own] for own, rival in (("team_h", "team_a"), ("team_a", "team_h"))
+                     if (e["id"], n, f[rival]) in before), club.get(e["id"]))
+                if team not in (f["team_h"], f["team_a"]):
+                    continue            # nothing says which side the player was on
+                home = team == f["team_h"]
+                played.append((f["kickoff_time"], [
+                    n, f["team_a" if home else "team_h"], int(home),
+                    value["goals_scored"], value["assists"], value["minutes"]]))
+            if played:
+                matches[e["id"]] += [m for _, m in sorted(played)]
+                # FPL gives it for the whole gameweek, also when there are two matches.
+                expected[e["id"]][n] = float(e["stats"].get("expected_goal_involvements") or 0)
+
+    def verdict(played):
+        def output(home):
+            return clubs.Output(*(sum(m[i] for m in played if m[2] == home) for i in (3, 4, 5)))
+        return clubs.better({True: output(True), False: output(False)})
+    return {
+        "season": alerts.season_name(bootstrap["events"]), "gameweek": gameweek,
+        "clubs": [{"id": t["id"], "name": t["name"], "short": t["short_name"]}
+                  for t in bootstrap["teams"]],
+        "players": [{"id": p["id"], "name": p["web_name"], "club": p["team"],
+                     "verdict": verdict(matches[p["id"]]), "matches": matches[p["id"]],
+                     "expected": {str(n): x for n, x in expected[p["id"]].items() if x},
+                     **({"left": True} if p.get("status") == "u" else {})}
+                    for p in bootstrap["elements"] if p["id"] in matches]}
+
+
+def goals_data(bootstrap, fixtures, lives, gameweek, known=()):
     """Everything about goals up to a gameweek. `known` are matches read before."""
-    fixtures, lives = fetch("fixtures/"), alerts.fetch_lives(gameweek)
     by_code = {p["code"]: p["id"] for p in bootstrap["elements"]}
     done = {m["id"]: m for m in known if m["complete"]}
 
@@ -200,10 +252,17 @@ def main():
         print(f"News: {'saved' if save(NEWS, news_data(bootstrap, event)) else 'no change'}.")
     gameweek = alerts.latest_gameweek(bootstrap["events"])
     old = saved(GOALS)
-    if old.get("season") != alerts.season_name(bootstrap["events"]):
+    season = alerts.season_name(bootstrap["events"])
+    if old.get("season") != season:
         old = {}
     if gameweek:         # every run: FPL corrects goals later, and players change clubs
-        changed = save(GOALS, goals_data(bootstrap, gameweek, old.get("matches", ())))
+        fixtures, lives = fetch("fixtures/"), alerts.fetch_lives(gameweek)
+        players = saved(PLAYERS)
+        known = players["players"] if players.get("season") == season else ()
+        changed = save(PLAYERS, players_data(bootstrap, fixtures, lives, gameweek, known))
+        print(f"Players up to gameweek {gameweek}: {'saved' if changed else 'no change'}.")
+        changed = save(GOALS, goals_data(bootstrap, fixtures, lives, gameweek,
+                                         old.get("matches", ())))
         print(f"Goals up to gameweek {gameweek}: {'saved' if changed else 'no change'}.")
 
 

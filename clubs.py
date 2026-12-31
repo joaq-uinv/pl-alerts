@@ -90,8 +90,8 @@ def contributions(bootstrap, fixtures, lives, gameweek):
     return result
 
 
-def number(x):
-    return f"{x:.1f}".replace(".", ",")
+def number(x, digits=1):
+    return f"{x:.{digits}f}".replace(".", ",")
 
 
 def count(n, word):

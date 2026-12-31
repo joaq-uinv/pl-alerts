@@ -55,12 +55,46 @@ export function bars({ rows, series, most }) {
   return series.length > 1 ? [legend(series), list] : [list];
 }
 
+/**
+ * One column per match and one block per goal or assist, in a row for each venue.
+ * rows: [{ label, matches: [{ order, gameweek, values: [number], said }] }]. Below, what the last match
+ * touched or pointed at says; at first, the latest one.
+ */
+export function strips({ rows, series }) {
+  const all = rows.flatMap((r) => r.matches);
+  const slots = Math.max(...rows.map((r) => r.matches.length));
+  const height = Math.max(1, ...all.map((m) => m.values.reduce((a, b) => a + b, 0)));
+  const note = el("p", { class: "reading" });
+  let chosen = null;
+  const nodes = new Map();
+  const read = (match) => {
+    chosen?.classList.remove("on");
+    chosen = nodes.get(match);
+    chosen.classList.add("on");
+    note.textContent = match.said;
+  };
+  const drawn = rows.map((row) => el("div", {},
+    el("h3", { text: row.label }),
+    row.matches.length ? el("div", { class: "strip", style: { "--slots": slots, "--height": height } },
+      ...row.matches.map((match) => {
+        const column = el("div", { class: "column", title: match.said },
+          el("div", { class: "blocks" }, ...match.values.flatMap((n, i) => (
+            Array.from({ length: n }, () => el("i", { class: series[i].color }))))),
+          el("small", { text: match.gameweek }));
+        for (const event of ["pointerenter", "click"]) column.addEventListener(event, () => read(match));
+        nodes.set(match, column);
+        return column;
+      })) : el("p", { text: "Todavía no jugó." })));
+  read(all.reduce((a, b) => (b.order > a.order ? b : a)));
+  return [legend(series), ...drawn, note];
+}
+
 /** Two lines that add up over the gameweeks, with the values of the one under the pointer. */
 export function lines({ points, series }) {
   const box = el("div", { class: "lines" });
   const note = el("p", { class: "reading" });
   const read = (p) => {
-    note.textContent = `Fecha ${p.gameweek}: ${series.map((s) => `${decimal(p[s.key])} ${s.label.toLowerCase()}`).join(", ")}`;
+    note.textContent = `Fecha ${p.gameweek}: ${series.map((s) => `${decimal(p[s.key])} ${s.label === "G+A" ? s.label : s.label.toLowerCase()}`).join(", ")}`;
   };
   let drawn = 0;
 

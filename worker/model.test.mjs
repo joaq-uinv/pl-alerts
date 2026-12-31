@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { availability, clubMatches, contributors, detail, letters, minute, mostAbsences, progress, sameSeason,
-  venues }
+import { availability, clubMatches, clubPlayers, contributors, detail, letters, minute, mostAbsences, playerSeason,
+  progress, sameSeason, venues }
   from "./public/estadisticas/model.js";
 
 const clubs = [{ id: 1, name: "One", short: "ONE" }, { id: 2, name: "Two", short: "TWO" }];
@@ -70,4 +70,18 @@ test("absences are out, in doubt or one booking from a ban, and rank the clubs",
   assert.deepEqual([one.out, one.doubt, one.warned, one.fit].map((g) => g.map((x) => x.name)), [[], ["a", "b"], ["c"], ["e"]]);
   assert.deepEqual(mostAbsences(news, clubs).map((c) => [c.club.id, c.out, c.doubt]), [[2, 1, 0], [1, 0, 2]]);
   assert.equal(availability(news, 99).involved, 0);
+});
+
+test("a player's season splits by venue and adds up against what was expected", () => {
+  const ana = { id: 10, name: "Ana", club: 1, expected: { 1: 0.7, 3: 0.4 },
+    matches: [[1, 2, 1, 1, 1, 90], [3, 2, 0, 0, 1, 45], [3, 2, 1, 0, 0, 45]] };
+  const all = { clubs, players: [{ ...ana, id: 11, name: "Bea", matches: [] }, ana, { ...ana, club: 2 },
+    { ...ana, id: 12, name: "Old", left: true, matches: [] }] };
+  assert.deepEqual(clubPlayers(all, 1).map((p) => p.name), ["Ana", "Bea"]);
+  assert.deepEqual(clubPlayers(all, 1, 12).map((p) => p.name), ["Ana", "Bea", "Old"]);
+  const { sides, points, goals, assists, matches } = playerSeason(all, ana);
+  assert.deepEqual([goals, assists, matches[1].rival.name, matches[1].home], [1, 2, "Two", false]);
+  assert.deepEqual(sides, [{ home: true, played: 2, goals: 1, assists: 1, minutes: 135, per90: 180 / 135 },
+    { home: false, played: 1, goals: 0, assists: 1, minutes: 45, per90: 2 }]);
+  assert.deepEqual(points, [{ gameweek: 1, done: 2, expected: 0.7 }, { gameweek: 3, done: 3, expected: 1.1 }]);
 });

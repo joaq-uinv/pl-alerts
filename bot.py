@@ -21,11 +21,12 @@ import lineup as lu
 import news
 import pending as pd
 import pitch
+import players
 import screenshot
 import whatif
 from clients import GameUpdating, download, fetch, send, send_photo, telegram
 from market import HIT_COST
-from names import Rejected, pick_club
+from names import Rejected, pick_club, search_player
 
 STATE = Path(__file__).with_name("bot_state.json")
 MEMORY = timedelta(hours=3)      # how long earlier questions stay in the conversation
@@ -47,12 +48,14 @@ Podés probar varios cambios separados por comas, transferencias y "capitán Gro
 También "triple captain" o "wildcard".
 • /goles: equipos más goleadores y goleados, de local y de visitante, y sus jugadores principales. \
 Con un equipo, como /goles Arsenal, te cuento solo la temporada de ese.
+• /jugador Bruno Fernandes: sus goles y asistencias, de local y de visitante.
 • /noticias: lesiones, sanciones, dudas y posibles rotaciones de tu equipo y tu rival. \
 Si algo cambia, te aviso solo. Con un equipo, como /noticias Arsenal, ves todo su plantel.
 • /deshacer: olvido las transferencias, el chip y la formación que me contaste."""
 
 COMMANDS = {"consejo": "Ver el consejo actual", "probar": "Probar cambios sin guardar nada",
             "hice": "Contar lo que ya hiciste en FPL", "goles": "Goles de la liga o de un equipo",
+            "jugador": "Goles y asistencias de un jugador",
             "noticias": "Lesiones y dudas, tuyas o de un equipo",
             "deshacer": "Olvidar lo que me contaste",
             "ayuda": "Qué puedo hacer"}
@@ -321,14 +324,15 @@ def forget():
          "En FPL no cambió nada. Con /consejo ves el consejo de nuevo.")
 
 
-def club_in(text):
+def argument(text):
     """What comes after a command. In a group, Telegram adds the bot's name: "/goles@MyBot"."""
     return re.sub(r"^/[a-z]+(@\w+)?", "", text).strip()
 
 
-def charts(app, view, club=None):
+def charts(app, view, club=None, player=None):
     """The button that opens the charts. `app` is their address, which the worker sends."""
     query = f"?ver={view}" + (f"&equipo={club}" if club else "")
+    query += f"&jugador={player}" if player else ""
     return [("📊 Ver gráficos", app + query)] if app else None
 
 
@@ -343,6 +347,23 @@ def show_goals(club="", app=None):
     for text in texts[:-1]:
         send(text)
     send(texts[-1], charts(app, "goles", club))
+
+
+def show_player(name, app=None):
+    """The /jugador command: one player's goals and assists, at home and away."""
+    if not name:
+        raise Rejected("Escribí también el nombre, por ejemplo /jugador Bruno Fernandes.")
+    bootstrap = fetch("bootstrap-static/")
+    chosen = search_player(name, bootstrap)
+    gameweek = alerts.latest_gameweek(bootstrap["events"])
+    if gameweek is None:
+        send("Todavía no terminó ninguna fecha de esta temporada.")
+        return
+    player = next(p for p in bootstrap["elements"] if p["id"] == chosen)
+    history = fetch(f"element-summary/{chosen}/")["history"]
+    played = any(m["minutes"] and m["round"] <= gameweek for m in history)
+    send(players.message(player, bootstrap, history, gameweek),
+         charts(app, "jugador", player["team"], chosen) if played else None)
 
 
 def show_news(club="", app=None):
@@ -392,9 +413,11 @@ def handle(update, state):
     elif text.startswith("/hice"):
         record_done(text.removeprefix("/hice"))
     elif text.startswith("/goles"):
-        show_goals(club_in(text), update.get("app"))
+        show_goals(argument(text), update.get("app"))
+    elif text.startswith("/jugador"):
+        show_player(argument(text), update.get("app"))
     elif text.startswith("/noticias"):
-        show_news(club_in(text), update.get("app"))
+        show_news(argument(text), update.get("app"))
     elif text.startswith("/deshacer"):
         forget()
     elif text.startswith("/"):

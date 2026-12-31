@@ -9,6 +9,8 @@ class Rejected(Exception):
 
 SPECIAL = str.maketrans({"ø": "o", "đ": "d", "ł": "l", "æ": "ae", "œ": "oe", "ı": "i", "ð": "d"})
 
+OPTIONS = 8               # players listed when a name is unclear
+
 # Full names of the clubs FPL abbreviates.
 CLUB_NAMES = {"Nott'm Forest": "Nottingham Forest", "Man Utd": "Manchester United",
               "Man City": "Manchester City", "Spurs": "Tottenham", "Leeds": "Leeds United",
@@ -46,6 +48,59 @@ def pick_one(entry, bootstrap, among=lambda p: True, where=""):
         options = ", ".join(sorted(label(p, bootstrap) for p in ids))
         raise Rejected(f"{entry}: hay más de uno. Escribilo así: {options}.")
     return ids.pop()
+
+
+def search_player(entry, bootstrap):
+    """The only player the text can mean: "Bruno Fernandes", "haaland", "palmer chelsea".
+
+    "Name (CLUB)", as the bot lists them, is always enough. FPL's own name also is, unless
+    it is one word and someone else with it in their name has played more.
+    """
+    def words(text):
+        return set(re.findall(r"\w+", re.sub("['’]", "", normalize(text))))
+
+    def fits(player, same):
+        """Every word is in the name or the club, and at least one is in the name."""
+        named = {w for w in wanted if any(same(n, w) for n in known[player])}
+        return bool(named) and wanted - named <= clubs[players[player]["team"]]
+
+    def minutes(player):
+        return players[player].get("minutes", 0)
+
+    def here(found):
+        """Without those who left their club ("u"), unless nobody else is left."""
+        return {i for i in found if players[i].get("status") != "u"} or found
+
+    wanted, players = words(entry), {p["id"]: p for p in bootstrap["elements"]}
+    clubs = {t["id"]: words(f"{t['name']} {t['short_name']} {CLUB_NAMES.get(t['name'], '')}")
+             for t in bootstrap["teams"]}
+    known = {i: words(f"{p.get('first_name', '')} {p.get('second_name', '')} {p['web_name']}")
+             for i, p in players.items()}
+
+    exact = found = here(find_players(entry, bootstrap))
+    whole = {i for i in known if fits(i, str.__eq__)}
+    if not found:
+        # "pickford everton": FPL's own name and the club leave no doubt either.
+        own = {i for i in whole if (name := words(players[i]["web_name"])) <= wanted
+               and wanted - name <= clubs[players[i]["team"]]}
+        found = here(own or whole or {i for i in known if fits(i, str.startswith)})
+    elif len(wanted) == 1:
+        found = exact | {i for i in whole if players[i].get("status") != "u"
+                         and minutes(i) > max(map(minutes, exact))}
+    if len(found) == 1:
+        return found.pop()
+    problem = "hay más de uno" if found else "no encontré a ese jugador"
+    if not found:
+        names = {n for name in known.values() for n in name}
+        close = [set(get_close_matches(w, names, 3, 0.75)) for w in wanted if len(w) > 3]
+        hits = {i: sum(bool(c & name) for c in close) for i, name in known.items()}
+        found = here({i for i, n in hits.items() if n and n == max(hits.values())})
+    if not found:
+        raise Rejected(f"{entry}: {problem}.")
+    likely = sorted(found, key=lambda i: (i not in exact, -minutes(i), i))
+    listed = ", ".join(label(i, bootstrap) for i in likely[:OPTIONS])
+    more = f" y {len(likely) - OPTIONS} más" if len(likely) > OPTIONS else ""
+    raise Rejected(f"{entry}: {problem}. Probá con: {listed}{more}.")
 
 
 def find_clubs(entry, bootstrap):

@@ -103,12 +103,14 @@ conceded, goals, assists and G+A. In parentheses, what was added in that gamewee
 - `/probar` and the chat share `whatif.py`, so both give the same numbers.
 - `/goles` and `/noticias` take a club. An unclear name is answered with the clubs it could be.
   Asking about a club does not count as having told its news, so the hourly check still sends it.
+- `/jugador` takes a player, by FPL's name or by first and last name. It reads the player's own match
+  history, so unlike `/goles` it also counts matches for an earlier Premier League club.
 
 **Out of scope:** changing the team in FPL, voice messages, Bench Boost and Free Hit for the user.
 
 # Design: club data
 
-**Purpose:** every club's goals and news in two files that charts can read without waiting for a
+**Purpose:** every club's goals, news and players in three files that charts can read without waiting for a
 workflow. `clubstats.py` writes them hourly, and only when something changed.
 
 **`data/goals.json`**, up to the last confirmed gameweek
@@ -121,6 +123,15 @@ workflow. `clubstats.py` writes them hourly, and only when something changed.
 - `fpl_assists`: who got an FPL assist, one entry each. They are more than the official ones.
 - `xg`: expected goals by club and gameweek.
 - `players`: goals, FPL assists and minutes at home and away for their current club.
+
+**`data/players.json`**, up to the same gameweek. It is apart because only one view needs it.
+- `season`, `gameweek` and `clubs`, as in `goals.json`.
+- `players`: everyone who played, with `name`, current `club`, `verdict` (where the player does better,
+  in the words of the chat) and `expected`, expected goals plus assists by gameweek, without the zeros.
+- `matches` in each player: `[gameweek, rival, 1 at home or 0 away, goals, FPL assists, minutes]`. They include
+  the ones for an earlier club, as in `/jugador`. FPL's match lists miss some short appearances. Those keep the
+  side saved before, and the first time they use the player's current club.
+- `left` is true for a player who is no longer at the club. The page lists him only when asked for him.
 
 **`data/news.json`**, for the next gameweek
 - `season`: until a new season's first gameweek ends, `goals.json` is still the previous one's.
@@ -140,7 +151,8 @@ workflow. `clubstats.py` writes them hourly, and only when something changed.
 **Purpose:** show a club's goals and news as charts, starting with its season on a 3D pitch.
 
 **Flow:** the bot's button → `/estadisticas/` on the Cloudflare worker → `data/*.json` read
-from this public repository. `?equipo=<club id>&ver=goles|noticias` says what to open.
+from this public repository. `?equipo=<club id>&ver=goles|noticias|jugador` says what to open, and
+`&jugador=<player id>` which player.
 
 **Files**, in `worker/public/estadisticas/`
 - `model.js`: turns the data into what each chart shows. It has no page code, so Node tests it.

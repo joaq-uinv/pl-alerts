@@ -73,6 +73,8 @@ commands do not use Claude, so they work without credit:
 - `/probar Silva por Calafiori, capitán Groß`: how your odds change. The player coming in goes
   first; if he is not in your squad, it counts as a transfer.
 - `/goles`: the end-of-gameweek summary, at any time. `/goles Arsenal` shows one club's season.
+- `/jugador Bruno Fernandes`: one player's goals and assists, at home and away, with a
+  button to that player's charts.
 - `/noticias`: who is injured, suspended, in doubt or may be rested now, in both squads.
   `/noticias Arsenal` covers one club's whole squad. Clubs go by name, short name or part of it.
 - `/hice` and `/deshacer`: record what you already did in FPL, or forget it.
