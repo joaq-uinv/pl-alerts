@@ -35,7 +35,7 @@ def message(player, bootstrap, history, gameweek):
     title = (f"⚽ <b>{escape(player['web_name'], quote=False)}</b> ({names[player['team']]}), "
              f"hasta la fecha {gameweek}")
     if not played:
-        return f"{title}\nTodavía no jugó esta temporada."
+        return f"{title}\nNo jugó ningún partido."
     goals, assists = (sum(getattr(o, k) for o in output.values()) for k in ("goals", "assists"))
     rows = [venue(True), venue(False)]
     if goals + assists:

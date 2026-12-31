@@ -35,4 +35,4 @@ def test_no_verdict_without_goals_or_assists():
 
 
 def test_a_player_who_has_not_played():
-    assert "Todavía no jugó" in players.message(TEN, BASE, [match(1, True, minutes=0)], 1)
+    assert "No jugó ningún partido" in players.message(TEN, BASE, [match(1, True, minutes=0)], 1)

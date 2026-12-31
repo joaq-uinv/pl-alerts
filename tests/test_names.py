@@ -79,6 +79,7 @@ def test_a_short_name_does_not_hide_someone_who_plays_more():
     assert search_player("Fernandes (TOT)", base) == 1
     with pytest.raises(Rejected, match=r"Igor \(ARS\), Thiago \(MCI\)"):    # the first one left
         search_player("igor", base)
+    assert search_player("Silva Arsenal", base) == 5
     assert search_player("silva", base) == 5       # FPL's own name, and he plays more
 
 

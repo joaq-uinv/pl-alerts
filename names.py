@@ -80,7 +80,10 @@ def search_player(entry, bootstrap):
     exact = found = here(find_players(entry, bootstrap))
     whole = {i for i in known if fits(i, str.__eq__)}
     if not found:
-        found = here(whole or {i for i in known if fits(i, str.startswith)})
+        # "pickford everton": FPL's own name and the club leave no doubt either.
+        own = {i for i in whole if (name := words(players[i]["web_name"])) <= wanted
+               and wanted - name <= clubs[players[i]["team"]]}
+        found = here(own or whole or {i for i in known if fits(i, str.startswith)})
     elif "(" not in entry:
         found = exact | {i for i in whole if minutes(i) > max(map(minutes, exact))}
     if len(found) == 1:
