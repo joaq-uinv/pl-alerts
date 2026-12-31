@@ -54,7 +54,7 @@ def search_player(entry, bootstrap):
     """The only player the text can mean: "Bruno Fernandes", "haaland", "palmer chelsea".
 
     "Name (CLUB)", as the bot lists them, is always enough. FPL's own name also is, unless
-    someone else with that word in their name has played more.
+    it is one word and someone else with it in their name has played more.
     """
     def words(text):
         return set(re.findall(r"\w+", re.sub("['’]", "", normalize(text))))
@@ -84,8 +84,9 @@ def search_player(entry, bootstrap):
         own = {i for i in whole if (name := words(players[i]["web_name"])) <= wanted
                and wanted - name <= clubs[players[i]["team"]]}
         found = here(own or whole or {i for i in known if fits(i, str.startswith)})
-    elif "(" not in entry:
-        found = exact | {i for i in whole if minutes(i) > max(map(minutes, exact))}
+    elif len(wanted) == 1:
+        found = exact | {i for i in whole if players[i].get("status") != "u"
+                         and minutes(i) > max(map(minutes, exact))}
     if len(found) == 1:
         return found.pop()
     problem = "hay más de uno" if found else "no encontré a ese jugador"

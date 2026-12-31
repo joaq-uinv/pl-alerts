@@ -73,13 +73,17 @@ def test_a_short_name_does_not_hide_someone_who_plays_more():
                  ("Igor", "Julio", "Igor", 1, {"status": "u", "minutes": 0}),
                  ("Igor", "Thiago", "Thiago", 2, {"minutes": 1200}),
                  ("Leandro", "Silva", "Silva", 1, {"minutes": 800}),
-                 ("Thiago", "Silva", "T.Silva", 1, {"minutes": 90}))
+                 ("Thiago", "Silva", "T.Silva", 1, {"minutes": 90}),
+                 ("David", "Silva", "D.Silva", 2, {"status": "u", "minutes": 1500}),
+                 ("João Pedro", "Junqueira", "João Pedro", 1, {"minutes": 600}),
+                 ("João Pedro", "Loureiro", "Costinha", 2, {"minutes": 700}))
     with pytest.raises(Rejected, match=r"Fernandes \(TOT\), B.Fernandes \(MUN\)"):
         search_player("fernandes", base)
     assert search_player("Fernandes (TOT)", base) == 1
     with pytest.raises(Rejected, match=r"Igor \(ARS\), Thiago \(MCI\)"):    # the first one left
         search_player("igor", base)
     assert search_player("Silva Arsenal", base) == 5
+    assert search_player("joão pedro", base) == 8       # two words are clear enough
     assert search_player("silva", base) == 5       # FPL's own name, and he plays more
 
 
