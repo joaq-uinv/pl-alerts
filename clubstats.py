@@ -125,8 +125,13 @@ def expected_goals(bootstrap, fixtures, lives, gameweek):
     return {c: {n: round(x, 2) for n, x in sorted(weeks.items())} for c, weeks in result.items()}
 
 
-def players_data(bootstrap, fixtures, lives, gameweek):
-    """Every player's matches up to a gameweek, for any club, as in /jugador."""
+def players_data(bootstrap, fixtures, lives, gameweek, known=()):
+    """Every player's matches up to a gameweek, for any club, as in /jugador.
+
+    FPL does not always say which side someone with few minutes was on. `known` are the players
+    saved before: they keep the side they had, even if they change clubs.
+    """
+    before = {(p["id"], n, rival) for p in known for n, rival, *_ in p["matches"]}
     by_id = {f["id"]: f for f in clubs.played(fixtures, gameweek)}
     then = club_then(by_id.values())
     matches, expected = defaultdict(list), defaultdict(dict)
@@ -140,7 +145,9 @@ def players_data(bootstrap, fixtures, lives, gameweek):
                     value[s["identifier"]] += s["value"]
                 if not f or not value["minutes"]:
                     continue
-                team = then.get((f["id"], e["id"]), club.get(e["id"]))
+                team = then.get((f["id"], e["id"])) or next(
+                    (f[own] for own, rival in (("team_h", "team_a"), ("team_a", "team_h"))
+                     if (e["id"], n, f[rival]) in before), club.get(e["id"]))
                 if team not in (f["team_h"], f["team_a"]):
                     continue            # nothing says which side the player was on
                 home = team == f["team_h"]
@@ -162,7 +169,8 @@ def players_data(bootstrap, fixtures, lives, gameweek):
                   for t in bootstrap["teams"]],
         "players": [{"id": p["id"], "name": p["web_name"], "club": p["team"],
                      "verdict": verdict(matches[p["id"]]), "matches": matches[p["id"]],
-                     "expected": {str(n): x for n, x in expected[p["id"]].items() if x}}
+                     "expected": {str(n): x for n, x in expected[p["id"]].items() if x},
+                     **({"left": True} if p.get("status") == "u" else {})}
                     for p in bootstrap["elements"] if p["id"] in matches]}
 
 
@@ -244,11 +252,14 @@ def main():
         print(f"News: {'saved' if save(NEWS, news_data(bootstrap, event)) else 'no change'}.")
     gameweek = alerts.latest_gameweek(bootstrap["events"])
     old = saved(GOALS)
-    if old.get("season") != alerts.season_name(bootstrap["events"]):
+    season = alerts.season_name(bootstrap["events"])
+    if old.get("season") != season:
         old = {}
     if gameweek:         # every run: FPL corrects goals later, and players change clubs
         fixtures, lives = fetch("fixtures/"), alerts.fetch_lives(gameweek)
-        changed = save(PLAYERS, players_data(bootstrap, fixtures, lives, gameweek))
+        players = saved(PLAYERS)
+        known = players["players"] if players.get("season") == season else ()
+        changed = save(PLAYERS, players_data(bootstrap, fixtures, lives, gameweek, known))
         print(f"Players up to gameweek {gameweek}: {'saved' if changed else 'no change'}.")
         changed = save(GOALS, goals_data(bootstrap, fixtures, lives, gameweek,
                                          old.get("matches", ())))

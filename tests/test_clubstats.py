@@ -225,3 +225,15 @@ def test_players_without_minutes_or_a_known_side_are_left_out(world):
     assert [p["id"] for p in found["players"]] == [10, 20]       # an own goal says 20's side
     found = clubstats.players_data({**BASE, "elements": moved}, [fixture(stats=[])], {1: bench}, 1)
     assert [p["id"] for p in found["players"]] == [10]
+
+
+@pytest.mark.parametrize("new_club", [1, 3])        # the rival of that day, or neither
+def test_a_transfer_does_not_change_past_matches(world, new_club):
+    world.fixture = fixture(stats=[])               # FPL's lists do not name anyone
+    world.run()
+    moved = [{**p, "team": new_club, "status": "u"} if p["id"] == 20 else p for p in BASE["elements"]]
+    world.base = {**BASE, "elements": moved}
+    world.run()
+    twenty = json.loads(clubstats.PLAYERS.read_text())["players"][2]
+    assert twenty["matches"] == [[1, 1, 0, 0, 0, 90]]
+    assert (twenty["club"], twenty["left"]) == (new_club, True)

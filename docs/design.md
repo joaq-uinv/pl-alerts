@@ -129,7 +129,9 @@ workflow. `clubstats.py` writes them hourly, and only when something changed.
 - `players`: everyone who played, with `name`, current `club`, `verdict` (where the player does better,
   in the words of the chat) and `expected`, expected goals plus assists by gameweek, without the zeros.
 - `matches` in each player: `[gameweek, rival, 1 at home or 0 away, goals, FPL assists, minutes]`. They include
-  the ones for an earlier club, as in `/jugador`.
+  the ones for an earlier club, as in `/jugador`. FPL's match lists miss some short appearances. Those keep the
+  side saved before, and the first time they use the player's current club.
+- `left` is true for a player who is no longer at the club. The page lists him only when asked for him.
 
 **`data/news.json`**, for the next gameweek
 - `season`: until a new season's first gameweek ends, `goals.json` is still the previous one's.

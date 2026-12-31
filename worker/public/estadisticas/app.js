@@ -237,7 +237,7 @@ async function readPlayers() {
 }
 
 function showPlayer() {
-  const data = state.players, squad = clubPlayers(data, state.club);
+  const data = state.players, squad = clubPlayers(data, state.club, state.player);
   const player = state.player === null ? squad[0] : squad.find((p) => p.id === state.player);
   $("player").replaceChildren(...(player ? [] : [el("option", { value: "", text: "Elegí un jugador" })]),
     ...squad.map((p) => el("option", { value: p.id, text: p.name })));

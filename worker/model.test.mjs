@@ -75,8 +75,10 @@ test("absences are out, in doubt or one booking from a ban, and rank the clubs",
 test("a player's season splits by venue and adds up against what was expected", () => {
   const ana = { id: 10, name: "Ana", club: 1, expected: { 1: 0.7, 3: 0.4 },
     matches: [[1, 2, 1, 1, 1, 90], [3, 2, 0, 0, 1, 45], [3, 2, 1, 0, 0, 45]] };
-  const all = { clubs, players: [{ ...ana, id: 11, name: "Bea", matches: [] }, ana, { ...ana, club: 2 }] };
+  const all = { clubs, players: [{ ...ana, id: 11, name: "Bea", matches: [] }, ana, { ...ana, club: 2 },
+    { ...ana, id: 12, name: "Old", left: true, matches: [] }] };
   assert.deepEqual(clubPlayers(all, 1).map((p) => p.name), ["Ana", "Bea"]);
+  assert.deepEqual(clubPlayers(all, 1, 12).map((p) => p.name), ["Ana", "Bea", "Old"]);
   const { sides, points, goals, assists, matches } = playerSeason(all, ana);
   assert.deepEqual([goals, assists, matches[1].rival.name, matches[1].home], [1, 2, "Two", false]);
   assert.deepEqual(sides, [{ home: true, played: 2, goals: 1, assists: 1, minutes: 135, per90: 180 / 135 },

@@ -89,10 +89,10 @@ export function contributors(data, club, limit = 10) {
     .slice(0, limit);
 }
 
-/** A club's players who played, the ones with most goals and assists first. */
-export function clubPlayers(data, club) {
+/** A club's players who played, most goals and assists first. Those who left, only if `asked`. */
+export function clubPlayers(data, club, asked) {
   const total = (p) => sum(p.matches, (m) => m[3] + m[4]);
-  return data.players.filter((p) => p.club === club)
+  return data.players.filter((p) => p.club === club && (!p.left || p.id === asked))
     .sort((a, b) => total(b) - total(a) || a.name.localeCompare(b.name));
 }
 
