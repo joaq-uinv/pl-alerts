@@ -329,9 +329,10 @@ def argument(text):
     return re.sub(r"^/[a-z]+(@\w+)?", "", text).strip()
 
 
-def charts(app, view, club=None):
+def charts(app, view, club=None, player=None):
     """The button that opens the charts. `app` is their address, which the worker sends."""
     query = f"?ver={view}" + (f"&equipo={club}" if club else "")
+    query += f"&jugador={player}" if player else ""
     return [("📊 Ver gráficos", app + query)] if app else None
 
 
@@ -348,7 +349,7 @@ def show_goals(club="", app=None):
     send(texts[-1], charts(app, "goles", club))
 
 
-def show_player(name):
+def show_player(name, app=None):
     """The /jugador command: one player's goals and assists, at home and away."""
     if not name:
         raise Rejected("Escribí también el nombre, por ejemplo /jugador Bruno Fernandes.")
@@ -360,7 +361,9 @@ def show_player(name):
         return
     player = next(p for p in bootstrap["elements"] if p["id"] == chosen)
     history = fetch(f"element-summary/{chosen}/")["history"]
-    send(players.message(player, bootstrap, history, gameweek))
+    played = any(m["minutes"] and m["round"] <= gameweek for m in history)
+    send(players.message(player, bootstrap, history, gameweek),
+         charts(app, "jugador", player["team"], chosen) if played else None)
 
 
 def show_news(club="", app=None):
@@ -412,7 +415,7 @@ def handle(update, state):
     elif text.startswith("/goles"):
         show_goals(argument(text), update.get("app"))
     elif text.startswith("/jugador"):
-        show_player(argument(text))
+        show_player(argument(text), update.get("app"))
     elif text.startswith("/noticias"):
         show_news(argument(text), update.get("app"))
     elif text.startswith("/deshacer"):

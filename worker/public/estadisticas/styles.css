@@ -39,6 +39,9 @@ button, select { font-size: 16px; font-weight: 600; color: inherit; background: 
 #status { max-width: 60ch; margin: 48px auto; padding: 0 16px; text-align: center; color: var(--soft); }
 #status button { display: block; margin: 16px auto; color: var(--ink); }
 
+.picker { padding: 20px var(--side) 0; display: flex; gap: 12px; align-items: center; color: var(--soft); }
+.picker select { flex: 0 1 280px; font-size: 18px; color: var(--ink); background: var(--page); }
+
 /* The pitch stays at night in both themes. */
 #stage { --focus: #ffe45c; background: radial-gradient(120% 60% at 45% 35%, #5a1463 0, #37003c 45%, #26002b 100%); color: var(--stage-ink); padding: 18px var(--side) 20px; }
 #stage button { border-color: var(--stage-rule); background: var(--stage); }
@@ -89,6 +92,16 @@ button, select { font-size: 16px; font-weight: 600; color: inherit; background: 
 .track i:last-child { border-radius: 0 4px 4px 0; }
 @keyframes grow { from { transform: scaleX(0); } }
 
+.key + div h3 { margin-top: 14px; }
+.strip { display: grid; grid-template-columns: repeat(var(--slots), minmax(0, 32px)); margin-bottom: 16px; }
+.charts .strip + p { margin: 0; }
+.column { padding: 4px 1px 0; border-radius: 4px 4px 0 0; text-align: center; cursor: pointer; }
+.column.on { background: var(--track); }
+.blocks { display: flex; flex-direction: column-reverse; gap: 2px; height: calc(var(--height) * 14px); border-bottom: 2px solid var(--rule); box-sizing: content-box; }
+.blocks i { flex: none; height: 12px; border-radius: 2px; background: var(--c); }
+.column small { font: 600 13px/1.6 var(--narrow); color: var(--soft); font-variant-numeric: tabular-nums; }
+.column.on small { color: var(--ink); }
+
 .lines { height: 240px; }
 .lines svg { display: block; width: 100%; height: 100%; touch-action: pan-y; }
 .lines text { fill: var(--soft); font: 14px Barlow, system-ui, sans-serif; }
@@ -97,9 +110,9 @@ button, select { font-size: 16px; font-weight: 600; color: inherit; background: 
 .grid { stroke: var(--rule); }
 .cursor { stroke: var(--soft); }
 .line { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.line.assists { stroke-dasharray: 2 6; }
+.line.assists, .line.faint { stroke-dasharray: 2 6; }
 .dot { fill: var(--c); stroke: var(--page); stroke-width: 2; }
-.charts .reading { margin: 6px 0 0; font-variant-numeric: tabular-nums; }
+.charts .reading { margin: 6px 0 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .people { list-style: none; margin: 0 0 22px; padding: 0; }
 .people li { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
@@ -115,7 +128,8 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-nu
 td, th { text-align: left; font-weight: 400; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--rule); }
 thead th { font-weight: 600; }
 .source { margin: 0; padding: 24px var(--side) calc(28px + env(safe-area-inset-bottom)); color: var(--soft); font-size: 14px; }
-#noticias h1 { padding: 28px var(--side) 0; }
+#noticias h1, #jugador h1 { padding: 28px var(--side) 0; }
+#jugador h1 { padding-top: 16px; }
 
 @media (min-width: 860px) {
   h1 { font-size: 44px; }
@@ -126,6 +140,7 @@ thead th { font-weight: 600; }
   #controls { grid-row: 3; }
   .charts { grid-template-columns: 1fr 1fr; align-items: start; padding-top: 48px; }
   #noticias .charts { grid-template-rows: auto 1fr; padding-top: 32px; }
+  #jugador .charts { padding-top: 32px; }
   #absences { grid-row: span 2; }
   .tag { font-size: 20px; } .tag.on { font-size: 26px; } .tag.code { font-size: 14px; } .tag.code.on { font-size: 20px; }
 }

@@ -16,6 +16,7 @@
     <div role="tablist" aria-label="Qué ver">
       <button role="tab" id="tab-goles" aria-controls="goles" aria-selected="true">Goles</button>
       <button role="tab" id="tab-noticias" aria-controls="noticias" aria-selected="false" tabindex="-1">Noticias</button>
+      <button role="tab" id="tab-jugador" aria-controls="jugador" aria-selected="false" tabindex="-1">Jugador</button>
     </div>
   </header>
   <main>
@@ -52,7 +53,23 @@
       </div>
       <p class="source" id="news-source"></p>
     </section>
+    <section role="tabpanel" id="jugador" aria-labelledby="tab-jugador" hidden>
+      <div class="picker">
+        <label for="player">Jugador</label>
+        <select id="player"></select>
+      </div>
+      <div id="player-season">
+        <h1 id="player-title"></h1>
+        <div class="charts">
+          <section id="player-venues"></section>
+          <section id="player-strips"></section>
+          <section id="player-expected"></section>
+          <section id="player-matches"></section>
+        </div>
+      </div>
+      <p class="source" id="player-source"></p>
+    </section>
   </main>
-  <noscript>Esta página necesita JavaScript. En el chat, /goles y /noticias dan lo mismo en texto.</noscript>
+  <noscript>Esta página necesita JavaScript. En el chat, /goles, /jugador y /noticias dan lo mismo en texto.</noscript>
 </body>
 </html>

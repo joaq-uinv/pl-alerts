@@ -80,13 +80,42 @@ export function progress(data, club, matches) {
 /** Who scored or assisted the most, with FPL's assists as in the chat. */
 export function contributors(data, club, limit = 10) {
   return data.players.filter((p) => p.club === club).map((p) => ({
-    name: data.names[p.id],
+    id: p.id, name: data.names[p.id],
     goals: p.home.goals + p.away.goals, assists: p.home.assists + p.away.assists,
     minutes: p.home.minutes + p.away.minutes,
   })).filter((p) => p.goals + p.assists)
     .sort((a, b) => b.goals + b.assists - a.goals - a.assists || b.goals - a.goals
       || a.minutes - b.minutes)
     .slice(0, limit);
+}
+
+/** A club's players who played, the ones with most goals and assists first. */
+export function clubPlayers(data, club) {
+  const total = (p) => sum(p.matches, (m) => m[3] + m[4]);
+  return data.players.filter((p) => p.club === club)
+    .sort((a, b) => total(b) - total(a) || a.name.localeCompare(b.name));
+}
+
+/** A player's matches with names, their sums at each venue, and G+A against what was expected. */
+export function playerSeason(data, player) {
+  const byId = new Map(data.clubs.map((c) => [c.id, c]));
+  const matches = player.matches.map(([gameweek, rival, home, goals, assists, minutes], order) => (
+    { order, gameweek, rival: byId.get(rival), home: home === 1, goals, assists, minutes }));
+  const total = (list) => ({
+    played: list.length, goals: sum(list, (m) => m.goals), assists: sum(list, (m) => m.assists),
+    minutes: sum(list, (m) => m.minutes),
+  });
+  const sides = [true, false].map((home) => {
+    const at = total(matches.filter((m) => m.home === home));
+    return { home, ...at, per90: at.minutes ? (90 * (at.goals + at.assists)) / at.minutes : 0 };
+  });
+  let done = 0, expected = 0;
+  const points = [...new Set(matches.map((m) => m.gameweek))].map((gameweek) => {
+    done += sum(matches.filter((m) => m.gameweek === gameweek), (m) => m.goals + m.assists);
+    expected += player.expected[gameweek] ?? 0;
+    return { gameweek, done, expected: Math.round(expected * 100) / 100 };
+  });
+  return { matches, sides, points, ...total(matches) };
 }
 
 /** A club's news in groups: out, in doubt, and available, some of them one booking from a ban. */
