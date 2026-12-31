@@ -220,9 +220,9 @@ const VERDICTS = {
 
 /** Reads the players' file the first time, and then shows the view if it is still open. */
 async function readPlayers() {
+  say("Cargando los jugadores…");
   if (readPlayers.busy) return;
   readPlayers.busy = true;
-  say("Cargando los jugadores…");
   let failed = false;
   try { state.players = await read("players.json"); } catch { failed = true; }
   readPlayers.busy = false;
