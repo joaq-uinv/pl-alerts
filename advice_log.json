@@ -138,7 +138,18 @@
    ],
    "hits": 0,
    "chip": null,
-   "active_chip": null
+   "active_chip": null,
+   "outcome": {
+    "real": 78,
+    "lineup": 73,
+    "full": 58,
+    "rival": 81,
+    "rival_name": "forever united"
+   },
+   "venue": {
+    "normal": 54.1,
+    "venue": 55.2
+   }
   },
   "19": {
    "lineup": {
