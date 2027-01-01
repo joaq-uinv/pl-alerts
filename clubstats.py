@@ -1,7 +1,7 @@
 """Every club's goals and news as data files, for the charts to draw.
 
 Usage: python clubstats.py
-Runs hourly and rewrites a file only when its content changed. docs/design.md describes both.
+Runs hourly and rewrites a file only when its content changed. docs/data-files.md describes them.
 """
 import json
 import time

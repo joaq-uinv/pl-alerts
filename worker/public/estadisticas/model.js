@@ -1,5 +1,5 @@
 // Turns data/goals.json and data/news.json into what each chart shows. No page here, so Node can
-// test it. docs/design.md describes both files.
+// test it. docs/data-files.md describes both files.
 
 const sum = (list, value) => list.reduce((total, x) => total + value(x), 0);
 const other = { home: "away", away: "home" };

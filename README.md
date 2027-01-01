@@ -79,6 +79,16 @@ commands do not use Claude, so they work without credit:
   `/noticias Arsenal` covers one club's whole squad. Clubs go by name, short name or part of it.
 - `/hice` and `/deshacer`: record what you already did in FPL, or forget it.
 
+## Documentation
+
+- [openspec/specs/](openspec/specs/): what each feature does, one file per capability.
+- [docs/architecture.md](docs/architecture.md): how the parts fit, and what would limit growth.
+- [docs/development.md](docs/development.md): how a change goes from an idea to being merged.
+- [docs/adr/](docs/adr/): why the important decisions were made.
+- [docs/model.md](docs/model.md): how the numbers are calculated, and the evidence for them.
+- [docs/data-files.md](docs/data-files.md): the JSON files that hold state and data.
+- [CONTEXT.md](CONTEXT.md): the words this project uses.
+
 ## Local usage
 
     pip install -r requirements.txt  # Pillow, to draw the lineups
