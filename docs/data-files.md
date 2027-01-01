@@ -46,6 +46,6 @@ worker is deployed again. They hold only public data about clubs, nothing about 
 - `left` is true for a player who is no longer at the club. The page lists them only when asked for them.
 
 **`data/news.json`**, for the next gameweek
-- `season`: until a new season's first gameweek ends, `goals.json` is still the previous one's.
-- `clubs`: `involved`, the squad's goals and FPL assists, and `players` with news: `chance` of
-  playing, `text` in Spanish, `booked` if the next yellow card means a ban, `involved` and the club's `link`.
+- `season`, `gameweek` and `deadline`. Until a new season's first gameweek ends, `goals.json` is still the previous one's.
+- `clubs`: `involved`, the squad's goals and FPL assists, and `players` with news: `name`, FPL's
+  `status` (`i` injured, `s` suspended), `chance` of playing, `text` in Spanish, `booked` if the next yellow card means a ban, `involved` and the club's `link`.

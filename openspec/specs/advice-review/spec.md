@@ -16,9 +16,14 @@ the user's real score and result with those of the last advice recorded before t
 - Test: `tests/test_review.py::test_review_is_sent_once_and_shows_a_changed_result`
 
 #### Scenario: Advice is given
-- **WHEN** advice is sent, by schedule or on request
-- **THEN** it is recorded and replaces the earlier one for that gameweek
+- **WHEN** a scheduled notice is sent
+- **THEN** its lineup is recorded for the review
 - Test: `tests/test_advisor.py::test_advice_is_logged_for_the_review`
+
+#### Scenario: The user asks for newer advice
+- **WHEN** the bot sends advice after an earlier one for the same gameweek
+- **THEN** the newer one replaces it
+- Test: none
 
 ### Requirement: Lineup and full advice apart
 The review SHALL show separately what the choice of lineup and captain would have scored, and what the

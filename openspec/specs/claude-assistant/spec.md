@@ -15,12 +15,17 @@ The system SHALL show what it read in a screenshot and save it only after the us
 - Test: `tests/test_bot.py::test_nothing_is_saved_until_confirmed`
 
 #### Scenario: The user corrects it
-- **WHEN** the user writes what is wrong shortly after a reading they did not accept
+- **WHEN** the user presses the button to correct, or the reading failed, and then writes what is wrong
 - **THEN** the same image is read again with the correction, which wins over the image
 - Test: `tests/test_bot.py::test_correction_is_read_with_the_same_image`
 
+#### Scenario: The user writes without pressing a button
+- **WHEN** a reading is waiting for its answer and the user writes a text
+- **THEN** the text is taken as a question, and the reading stays as it was
+- Test: `tests/test_bot.py::test_text_is_a_question_when_no_correction_is_expected`
+
 #### Scenario: The user writes much later
-- **WHEN** more than half an hour passed
+- **WHEN** more than half an hour passed since the correction was asked for
 - **THEN** the text is taken as a question
 - Test: `tests/test_bot.py::test_a_late_text_is_not_a_correction`
 

@@ -31,7 +31,7 @@ user excluded in `preferences.json`.
 
 #### Scenario: A preference with a typo
 - **WHEN** a name in `preferences.json` matches nobody
-- **THEN** the advice says which one
+- **THEN** the rest still apply, and that name is reported as unknown
 - Test: `tests/test_advisor.py::test_preferences_match_names_and_report_typos`
 
 ### Requirement: Hits only when they pay now

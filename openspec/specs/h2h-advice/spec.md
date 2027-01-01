@@ -89,7 +89,8 @@ news and fixtures. It SHALL follow [the documented model](../../../docs/model.md
 - Test: `tests/test_projections.py::test_a_loanee_scores_nothing_only_against_their_club`
 
 ### Requirement: The user's real squad
-The system SHALL start from the squad of the last locked gameweek plus the transfers the user recorded.
+The system SHALL start from the squad of the last locked gameweek, or the one before if that was a Free
+Hit, plus the transfers the user recorded.
 
 #### Scenario: The user recorded a transfer
 - **WHEN** there are transfers recorded for this deadline
@@ -111,7 +112,7 @@ or sent, the text SHALL include the lineups, so that the advice always arrives.
 - Test: `tests/test_advisor.py::test_message_shows_rival_formation_and_local_time`
 
 ### Requirement: Home and away records are information
-The system SHALL mention a player's record by venue only when the difference is clear and the player is
+The advice SHALL mention a player's record by venue only when the difference is clear and the player is
 about to play at the worse venue. The record SHALL NOT change the advice.
 
 #### Scenario: A clear difference

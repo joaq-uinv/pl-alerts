@@ -53,18 +53,19 @@ message say the same.
 The worker has two separate parts. `worker/worker.mjs` handles Telegram and the hourly start.
 `worker/public/estadisticas/` is the charts page, a static site that never reaches that code:
 `model.js` prepares the data and has no page code, `scene.js` draws the 3D pitch, `charts.js` the flat
-charts, and `app.js` joins them.
+charts, and `app.js` joins them. Telegram's webhook is at `/` and the page at `/estadisticas/`. The worker
+sends that address to the bot with each message, so it is not configured anywhere.
 
 ## Outside services
 
 | Service | Needs | If it fails |
 | --- | --- | --- |
-| FPL API, undocumented | nothing | A 503 means FPL is updating: scheduled runs stop quietly and the bot says to retry. Any other error fails the run |
+| FPL API, undocumented | nothing | A 503 means FPL is updating: scheduled runs stop quietly and the bot says to retry. Squads not public yet, a 404, make the news wait. Any other error fails the run |
 | Premier League's article and sitemap | nothing | News goes out without the forecast |
 | Premier League's match events, undocumented | nothing | The match keeps FPL's scorers, without minutes, and is retried every hour |
 | Telegram | `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID` | A scheduled run fails, records nothing as sent, and the next one retries. If only the pictures fail, the text spells out the lineups |
 | Claude | `ANTHROPIC_API_KEY`, credit | Only screenshots and free questions stop. The bot says so |
-| GitHub API, from the worker | `BOT_GITHUB_TOKEN`, which expires | The worker answers in the chat with the error code |
+| GitHub API, from the worker | `BOT_GITHUB_TOKEN`, which expires | For a message, the worker answers in the chat with the error code. The hourly start fails only in Cloudflare's log, and notices fall back to GitHub's schedule without warning |
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, only for the setup | Bot, charts and hourly start stop; GitHub's own schedule stays |
 
 ## What limits growth

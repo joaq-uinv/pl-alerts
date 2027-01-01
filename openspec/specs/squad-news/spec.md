@@ -22,7 +22,7 @@ chance of playing changed since the last message. A recovery is also news.
 
 #### Scenario: A player is new to the squad
 - **WHEN** a player joins a squad, or the check runs for the first time
-- **THEN** the system takes note and sends nothing
+- **THEN** the system takes note of their injuries and doubts and sends nothing about them
 - Test: `tests/test_news.py::test_a_player_just_bought_is_not_news`
 
 #### Scenario: The new squads are not public yet
@@ -46,8 +46,8 @@ their own club.
 
 ### Requirement: Forecast from the Premier League
 The system SHALL quote, in Spanish, the sentences of the Premier League's predicted line-ups article
-that name a player of either squad, once per player unless they change. It SHALL say that it is an
-opinion and that the advice ignores it.
+that name a player of either squad, once per player unless they change. This also applies to a player who
+just joined a squad. It SHALL say that it is an opinion.
 
 #### Scenario: The article names a player
 - **WHEN** the gameweek's article talks about a player of either squad
@@ -80,5 +80,5 @@ that club's whole squad, and not count as told.
 
 #### Scenario: News of one club
 - **WHEN** the user writes `/noticias` and a club
-- **THEN** the answer lists everyone with news at that club and how much of its attack they account for
+- **THEN** the answer lists the players with news at that club, the least available first, and how much of its attack they account for
 - Test: `tests/test_news.py::test_one_club_lists_its_whole_squad`

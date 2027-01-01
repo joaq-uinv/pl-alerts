@@ -20,7 +20,7 @@ a player's season.
 
 #### Scenario: A match on the pitch
 - **WHEN** the user picks a match
-- **THEN** each goal shows who scored and who assisted, or that it is not known
+- **THEN** each goal shows who scored and who assisted, or that nobody did; if the assist is not known, it says nothing
 - Test: `worker/model.test.mjs` "each goal says who assisted, or why nobody did, or nothing if it is not known"
 
 #### Scenario: News of a club

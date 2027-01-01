@@ -105,7 +105,8 @@ lineup, but not the rival's.
 - Test: `tests/test_pending.py::test_records_expire_with_the_deadline`
 
 ### Requirement: A button to the charts
-Answers about goals, news and players SHALL have a button that opens the charts on what was asked.
+Answers about goals, news and players SHALL have a button that opens the charts on what was asked, except for
+a player who has not played.
 
 #### Scenario: Goals of one club
 - **WHEN** the user asks about a club

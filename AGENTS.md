@@ -10,7 +10,8 @@ Cloudflare worker that starts them and serves the charts. Everything it knows is
 - Where code and state live, what calls what, and what breaks at a larger scale: `docs/architecture.md`.
 - Why something is the way it is: `docs/adr/`. Read the matching one before undoing a decision.
 - The projection formula and the evidence for it: `docs/model.md`. Read it before changing any number.
-- The shape of every JSON file: `docs/data-files.md`.
+- What each JSON file holds, who writes it and for how long it counts: `docs/data-files.md`. It also
+  has the shape of the files in `data/`, which the charts read.
 - The words to use for everything, in code and docs: `CONTEXT.md`.
 
 ## Checks
