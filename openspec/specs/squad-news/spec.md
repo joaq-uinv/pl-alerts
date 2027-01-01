@@ -48,6 +48,7 @@ their own club.
 The system SHALL quote, in Spanish, the sentences of the Premier League's predicted line-ups article
 that name a player of either squad, once per player unless they change. This also applies to a player who
 just joined a squad. It SHALL say that it is an opinion.
+The projections and the advice SHALL NOT use it.
 
 #### Scenario: The article names a player
 - **WHEN** the gameweek's article talks about a player of either squad
@@ -71,7 +72,7 @@ just joined a squad. It SHALL say that it is an opinion.
 
 ### Requirement: News on request
 `/noticias` SHALL show the current state of both squads, and count as told. With a club, it SHALL show
-that club's whole squad, and not count as told.
+the news of that club's whole squad, cut to fit in one message, and not count as told.
 
 #### Scenario: The user asks before the hourly check
 - **WHEN** `/noticias` shows a change that had not been told

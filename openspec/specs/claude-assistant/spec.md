@@ -15,13 +15,19 @@ The system SHALL show what it read in a screenshot and save it only after the us
 - Test: `tests/test_bot.py::test_nothing_is_saved_until_confirmed`
 
 #### Scenario: The user corrects it
-- **WHEN** the user presses the button to correct, or the reading failed, and then writes what is wrong
+- **WHEN** the user presses the button to correct, or a screenshot of the right screen could not be read well, and then
+  writes what is wrong
 - **THEN** the same image is read again with the correction, which wins over the image
 - Test: `tests/test_bot.py::test_correction_is_read_with_the_same_image`
 
 #### Scenario: The user writes without pressing a button
 - **WHEN** a reading is waiting for its answer and the user writes a text
 - **THEN** the text is taken as a question, and the reading stays as it was
+- Test: none
+
+#### Scenario: The screenshot was of another screen
+- **WHEN** the image was not the screen to pick the team and the user then writes a text
+- **THEN** the text is taken as a question, because no correction can fix that image
 - Test: `tests/test_bot.py::test_text_is_a_question_when_no_correction_is_expected`
 
 #### Scenario: The user writes much later

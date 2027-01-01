@@ -48,4 +48,4 @@ worker is deployed again. They hold only public data about clubs, nothing about 
 **`data/news.json`**, for the next gameweek
 - `season`, `gameweek` and `deadline`. Until a new season's first gameweek ends, `goals.json` is still the previous one's.
 - `clubs`: `involved`, the squad's goals and FPL assists, and `players` with news: `name`, FPL's
-  `status` (`i` injured, `s` suspended), `chance` of playing, `text` in Spanish, `booked` if the next yellow card means a ban, `involved` and the club's `link`.
+  `status` (such as `i` injured, `s` suspended, `d` in doubt or `a` available), `chance` of playing, `text` in Spanish, `booked` if the next yellow card means a ban, `involved` and the club's `link`.
